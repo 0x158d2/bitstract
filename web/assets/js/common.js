@@ -282,6 +282,7 @@ function mastheadNodes({ config, stats, me, active }) {
       ),
     ),
     el('a', { href: '/verifikasi', 'aria-current': active === 'verifikasi' ? 'page' : null }, 'Verifikasi'),
+    el('a', { href: '/download/apk', download: '', title: 'Unduh aplikasi Android (APK)' }, 'Download'),
   ];
 
   const right = me
@@ -391,6 +392,16 @@ function drawerNodes({ config, active }) {
         ),
       ),
     ),
+    el(
+      'div',
+      { class: 'drawer__foot' },
+      el(
+        'a',
+        { href: '/download/apk', download: '', class: 'drawer__download' },
+        'Download APK (Android)',
+      ),
+      el('span', { class: 'note' }, 'Langsung unduh, tanpa Play Store'),
+    ),
   );
   return [backdrop, panel];
 }
@@ -423,7 +434,15 @@ function footerNodes(config) {
         el('strong', {}, config.site_name || 'BitStract'),
         ' — berita yang bisa diperiksa siapa pun.',
       ),
-      el('div', {}, el('a', { href: '/verifikasi' }, 'Verifikasi'), ' · ', el('a', { href: '/dashboard' }, 'Meja Redaksi')),
+      el(
+        'div',
+        {},
+        el('a', { href: '/verifikasi' }, 'Verifikasi'),
+        ' · ',
+        el('a', { href: '/dashboard' }, 'Meja Redaksi'),
+        ' · ',
+        el('a', { href: '/download/apk', download: '' }, 'Download APK'),
+      ),
     ),
   ];
 }

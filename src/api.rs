@@ -87,6 +87,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/atur-username", get(page_atur_username))
         .nest_service("/assets", ServeDir::new(web_dir.join("assets")))
         .route("/sw.js", get(serve_sw))
+        .route("/download/apk", get(download_apk))
         .route("/manifest.webmanifest", get(serve_manifest))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
@@ -1890,6 +1891,37 @@ async fn serve_web_file(st: &AppState, file: &str, content_type: &'static str) -
         )
             .into_response(),
         Err(_) => (StatusCode::NOT_FOUND, "tidak ditemukan").into_response(),
+    }
+}
+
+/// Unduh langsung berkas APK Android (web/download/bitstract.apk).
+async fn download_apk(State(st): State<SharedState>) -> Response {
+    let path = st.cfg.web_dir.join("download").join("bitstract.apk");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/vnd.android.package-archive"),
+                ),
+                (
+                    header::CONTENT_DISPOSITION,
+                    HeaderValue::from_static("attachment; filename=\"bitstract.apk\""),
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::NOT_FOUND,
+            Html(
+                "<!doctype html><meta charset=\"utf-8\"><title>APK belum tersedia</title>\
+                 <body style=\"font-family:Georgia,serif;padding:3rem;max-width:34rem\">\
+                 <p>APK belum tersedia di server ini.</p>\
+                 <p><a href=\"/\">Kembali ke beranda</a></p></body>",
+            ),
+        )
+            .into_response(),
     }
 }
 
