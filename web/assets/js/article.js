@@ -123,11 +123,11 @@ function render(article, data, viewingRev, report) {
         trustTag(meta.author ? meta.author.trust_score : 0),
         el('span', {}, '·'),
         el('span', {}, fmtDate(article.created)),
-        report && report.ok
-          ? el('span', { class: 'stamp', style: 'margin-left:0;transform:none', title: 'Tanda tangan sah · rantai versi utuh' }, 'Terverifikasi')
-          : el('span', { class: 'stamp stamp--bad', style: 'margin-left:0;transform:none' }, 'Belum terverifikasi'),
         el('span', {}, '·'),
         el('span', {}, `± ${readingMinutes(article.body)} menit baca`),
+        report && report.ok
+          ? el('span', { class: 'stamp stamp--ok', style: 'transform:none', title: 'Tanda tangan sah · rantai versi utuh' }, 'Terverifikasi')
+          : el('span', { class: 'stamp stamp--bad', style: 'transform:none' }, 'Belum terverifikasi'),
       ),
     ),
   );

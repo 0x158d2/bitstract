@@ -1592,9 +1592,14 @@ a:hover {
   line-height: 1;
 }
 
+.stamp--ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
 .stamp--bad {
-  color: var(--bad, #e5534b);
-  border-color: var(--bad, #e5534b);
+  color: var(--err);
+  border-color: var(--err);
 }
 
 .reading-progress {
