@@ -260,7 +260,12 @@ function mastheadNodes({ config, stats, me, active }) {
   const brand = el(
     'div',
     { class: 'masthead__brand wrap' },
-    el('a', { class: 'masthead__logo', href: '/' }, config.site_name || 'BitStract'),
+    el(
+      'a',
+      { class: 'masthead__logo', href: '/' },
+      el('img', { class: 'masthead__mark', src: '/assets/img/logo-bitstract.png', alt: '', width: 204, height: 192 }),
+      el('span', {}, config.site_name || 'BitStract'),
+    ),
     el('p', { class: 'masthead__tagline' }, 'Jurnalisme yang bisa diperiksa siapa pun'),
   );
 

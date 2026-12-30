@@ -136,10 +136,9 @@ a:hover {
 }
 
 .masthead__strip {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   gap: 0.35rem 1.25rem;
-  justify-content: space-between;
   align-items: baseline;
   font-family: var(--mono);
   font-size: 0.68rem;
@@ -147,6 +146,15 @@ a:hover {
   text-transform: uppercase;
   color: var(--muted);
   padding-bottom: 0.9rem;
+}
+
+.masthead__strip > :nth-child(2) {
+  justify-self: center;
+  text-align: center;
+}
+
+.masthead__strip > :nth-child(3) {
+  justify-self: end;
 }
 
 .masthead__strip strong {
@@ -161,7 +169,32 @@ a:hover {
 }
 
 .masthead__logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.masthead__mark {
+  height: 1.08em;
+  width: auto;
+  display: block;
+  flex: 0 0 auto;
+  /* logo asli putih (untuk tema gelap); di tema terang dibuat gelap agar terlihat */
+  filter: brightness(0);
+}
+
+@media (prefers-color-scheme: dark) {
+  .masthead__mark {
+    filter: none;
+  }
+}
+
+.masthead__text,
+.masthead__logo span {
   display: inline-block;
+}
+
+.masthead__logo {
   font-family: var(--serif);
   font-weight: 600;
   font-size: clamp(2.4rem, 6.2vw, 4.1rem);
@@ -2128,6 +2161,9 @@ body.drawer-open {
     padding-top: 0.85rem;
   }
   .masthead__strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     font-size: 0.58rem;
     letter-spacing: 0.09em;
     gap: 0.2rem 0.7rem;
