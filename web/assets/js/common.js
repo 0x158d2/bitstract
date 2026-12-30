@@ -252,7 +252,7 @@ function ensureLayananModal() {
       role: 'dialog',
       'aria-modal': 'true',
       'aria-labelledby': 'layanan-title',
-      hidden: '',
+      hidden: true,
       on: {
         click: (ev) => {
           if (ev.target === modal) closeLayanan();
