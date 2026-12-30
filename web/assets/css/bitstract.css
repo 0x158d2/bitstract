@@ -401,6 +401,24 @@ a:hover {
   align-items: baseline;
 }
 
+/* Baris daftar bergambar: nomor di kiri (tengah vertikal), foto+judul di tengah, waktu di kanan */
+.chrono li.chrono__row--thumb {
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.chrono__row--thumb .chrono__no {
+  align-self: center;
+  text-align: center;
+}
+
+.chrono__row--thumb time {
+  align-self: center;
+  justify-self: end;
+  text-align: right;
+}
+
 .chrono__main {
   display: flex;
   gap: 0.85rem;

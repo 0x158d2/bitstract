@@ -219,13 +219,16 @@ function chronoRow(item, index = 0, withThumb = false) {
       cidChip(item.head_cid),
     ),
   );
-  return el(
-    'li',
-    {},
-    el('span', { class: 'chrono__no', 'aria-hidden': 'true' }, String(index + 1).padStart(2, '0')),
-    el('time', { datetime: new Date((item.published_at || item.updated_at) * 1000).toISOString() }, fmtTime(item.published_at || item.updated_at)),
-    el('div', { class: 'chrono__main' }, thumb, text),
+  const no = el('span', { class: 'chrono__no', 'aria-hidden': 'true' }, String(index + 1).padStart(2, '0'));
+  const time = el(
+    'time',
+    { datetime: new Date((item.published_at || item.updated_at) * 1000).toISOString() },
+    fmtTime(item.published_at || item.updated_at),
   );
+  const mainCol = el('div', { class: 'chrono__main' }, thumb, text);
+  return withThumb
+    ? el('li', { class: 'chrono__row--thumb' }, no, mainCol, time)
+    : el('li', {}, no, time, mainCol);
 }
 
 // --- rail ---------------------------------------------------------------
