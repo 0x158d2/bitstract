@@ -583,3 +583,11 @@ export function renderVerifyReport(host, report, opts = {}) {
     );
   }
 }
+
+// PWA: daftarkan service worker supaya situs bisa di-"Install app" di HP/desktop
+// dan tetap terbuka saat koneksi lambat. Hanya di konteks aman (HTTPS/localhost).
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

@@ -9,3 +9,5 @@ graphify-out
 .DS_Store
 
 .netlify
+/mobile/node_modules
+/mobile/android

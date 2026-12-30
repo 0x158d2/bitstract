@@ -86,6 +86,8 @@ pub fn router(state: SharedState) -> Router {
         .route("/daftar", get(page_daftar))
         .route("/atur-username", get(page_atur_username))
         .nest_service("/assets", ServeDir::new(web_dir.join("assets")))
+        .route("/sw.js", get(serve_sw))
+        .route("/manifest.webmanifest", get(serve_manifest))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         // Aset (JS/CSS/HTML) selalu direvalidasi supaya perubahan UI langsung terpakai
@@ -1876,6 +1878,27 @@ async fn page_daftar(State(st): State<SharedState>) -> Response {
 }
 async fn page_atur_username(State(st): State<SharedState>) -> Response {
     serve_page(&st, "atur-username.html").await
+}
+
+/// Berkas statis pendukung PWA (service worker & manifest) dari folder web/.
+async fn serve_web_file(st: &AppState, file: &str, content_type: &'static str) -> Response {
+    let path = st.cfg.web_dir.join(file);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, HeaderValue::from_static(content_type))],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "tidak ditemukan").into_response(),
+    }
+}
+
+async fn serve_sw(State(st): State<SharedState>) -> Response {
+    serve_web_file(&st, "sw.js", "application/javascript; charset=utf-8").await
+}
+
+async fn serve_manifest(State(st): State<SharedState>) -> Response {
+    serve_web_file(&st, "manifest.webmanifest", "application/manifest+json; charset=utf-8").await
 }
 
 async fn not_found() -> Response {

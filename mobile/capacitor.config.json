@@ -1,0 +1,13 @@
+{
+  "appId": "id.bitstract.app",
+  "appName": "BitStract",
+  "webDir": "www",
+  "server": {
+    "url": "https://GANTI-DENGAN-URL-SITUS",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

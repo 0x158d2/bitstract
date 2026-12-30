@@ -439,6 +439,13 @@ Identity, verifikasi, dan unduhan `.car` bekerja tanpa ubah kode.
    `NETLIFY_SITE_ID` → workflow `.github/workflows/deploy-netlify.yml` mengunggah folder `web`
    setiap push ke `main`.
 
+### Aplikasi HP (PWA / APK)
+
+- **PWA** sudah aktif (manifest + service worker): buka situs HTTPS → Chrome ⋮ → *Install app*.
+- **APK** bisa dibangun dari GitHub: tab **Actions → Build APK Android → Run workflow**,
+  isi URL situs; APK debug ada di Artifacts (pembungkus WebView Capacitor di folder `mobile/`).
+- Panduan lengkap: [`docs/MOBILE.md`](docs/MOBILE.md).
+
 ### Alternatif: satu server tanpa Netlify
 
 Kalau tidak butuh CDN Netlify, server Rust sudah melayani halaman + API + aset sekaligus:
