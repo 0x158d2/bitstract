@@ -1,0 +1,9 @@
+/target
+/data
+data-*/
+.env
+*.db
+*.db-shm
+*.db-wal
+graphify-out
+.DS_Store

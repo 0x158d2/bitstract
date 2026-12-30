@@ -1,0 +1,50 @@
+[package]
+name = "bitstract"
+version = "0.1.0"
+edition = "2021"
+description = "BitStract - CMS media berita terverifikasi berbasis IPLD DAG-CBOR, CAR, IPFS, dan Storj"
+license = "MIT"
+
+[lib]
+name = "bitstract"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bitstract"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "bitstract-verify"
+path = "src/bin/verify.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+ed25519-dalek = "2"
+chacha20poly1305 = "0.10"
+rand = "0.8"
+ipld-core = { version = "0.4.2", features = ["serde"] }
+serde_ipld_dagcbor = "0.7"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+anyhow = "1"
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+# Debug info penuh membuat linker MSVC sangat lambat di Windows; matikan untuk profil dev.
+[profile.dev]
+debug = 0
+incremental = true

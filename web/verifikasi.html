@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verifikasi publik — BitStract</title>
+  <meta name="description" content="Verifikasi berita BitStract dari CID atau berkas .car: keutuhan hash, tanda tangan Ed25519, dan rantai revisi.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2316130f'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23f7f4ec' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/css/bitstract.css">
+</head>
+<body>
+  <header id="masthead"></header>
+
+  <main class="wrap verify-page">
+    <div class="verify-form">
+      <p class="kicker kicker--mark" style="margin:0 0 .35rem">Alat publik</p>
+      <h1 class="desk__title" style="margin-bottom:.35rem">Verifikasi berita sendiri</h1>
+      <p class="note" style="max-width:58ch;margin:0 0 1.25rem">
+        Tempel CID atau unggah berkas <code>.car</code>. Server memeriksa keutuhan hash tiap blok,
+        tanda tangan Ed25519, dan rantai revisi — berkas <code>.car</code> bisa diperiksa di mana pun tanpa server ini.
+      </p>
+
+      <form id="verify-form" novalidate>
+        <div class="field">
+          <label class="field-label" for="cid-input">CID berita</label>
+          <input class="input mono" id="cid-input" name="cid" type="text" spellcheck="false" autocomplete="off"
+                 placeholder="bafyrei…">
+        </div>
+        <div class="field">
+          <label class="field-label" for="car-input">atau berkas .car</label>
+          <input class="input" id="car-input" name="car" type="file" accept=".car,application/vnd.ipld.car">
+        </div>
+        <div class="btn-row" style="margin-top:.75rem">
+          <button class="btn btn--primary" type="submit" id="verify-submit">Periksa</button>
+          <button class="btn btn--ghost" type="reset" id="verify-reset">Bersihkan</button>
+        </div>
+      </form>
+
+      <div class="dag-controls">
+        <span class="field-label" style="margin:0">Peta penulis per kategori — akun → berita → perubahan</span>
+        <div class="dag-controls__row">
+          <select class="select" id="dag-section-filter" aria-label="Kategori untuk peta penulis" style="width:auto"></select>
+          <button class="btn btn--ghost btn--sm" type="button" id="index-graph-btn">Tampilkan peta penulis</button>
+        </div>
+      </div>
+
+      <p class="note" style="margin:.9rem 0 0">
+        CLI: <code>bitstract-verify &lt;berkas.car | CID&gt;</code>
+      </p>
+    </div>
+
+    <section class="verify-result" id="verify-result" aria-live="polite" hidden></section>
+
+    <section class="dag-section" id="dag-section" hidden aria-live="polite">
+      <h2 class="desk__title" id="dag-title" style="font-size:1.5rem;margin:0">Graf blok</h2>
+      <p class="note" id="dag-note" style="margin:.3rem 0 .2rem"></p>
+      <p class="dag-legend">
+        Gelembung = blok dag-cbor · garis = tautan · seret untuk menata · roda untuk zoom · hover = info
+      </p>
+      <div class="dag-host" id="dag-canvas"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+  <script type="module" src="/assets/js/verify.js"></script>
+</body>
+</html>

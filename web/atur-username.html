@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atur username — BitStract</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2316130f'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23f7f4ec' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/css/bitstract.css">
+</head>
+<body data-page="atur-username">
+  <header id="masthead"></header>
+
+  <main class="wrap">
+    <section class="auth">
+      <p class="kicker kicker--mark" style="margin:0 0 .35rem">Username</p>
+      <h1>Atur username</h1>
+      <p class="lead-text">
+        Username dipakai sebagai byline penulis dan URL profil <span class="mono">/penulis/username</span>.
+        Wajib diisi dulu sebelum memakai Tulisan saya, Tulis baru, Token API, dan Terbitkan.
+      </p>
+
+      <form id="username-form" novalidate>
+        <div class="form-row">
+          <label class="field-label" for="un-handle">Username</label>
+          <input class="input mono" id="un-handle" name="handle" type="text" required minlength="3" maxlength="24"
+                 pattern="[a-z0-9][a-z0-9_-]{2,23}" placeholder="mis. raka_pratama" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="un-name">Nama tampilan (opsional)</label>
+          <input class="input" id="un-name" name="name" type="text" maxlength="60" placeholder="Raka Pratama" autocomplete="off">
+        </div>
+        <div id="un-error" class="alert alert--err" hidden></div>
+        <div class="btn-row">
+          <button class="btn btn--primary" type="submit" id="un-submit">Simpan username</button>
+        </div>
+      </form>
+
+      <p class="note" style="margin-top:1.25rem">3–24 karakter: a-z, 0-9, garis bawah, tanda hubung.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+  <script type="module" src="/assets/js/username.js"></script>
+</body>
+</html>

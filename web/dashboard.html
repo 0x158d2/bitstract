@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meja Redaksi — BitStract</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2316130f'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' fill='%23f7f4ec' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/css/bitstract.css">
+</head>
+<body data-page="dashboard">
+  <header id="masthead"></header>
+
+  <main class="wrap">
+    <div class="desk">
+      <nav class="desk__nav" aria-label="Menu Meja Redaksi">
+        <ul>
+          <li><button type="button" data-view="articles" aria-current="true">Tulisan saya</button></li>
+          <li><button type="button" data-view="editor">Tulis baru</button></li>
+          <li><button type="button" data-view="tokens">Token API</button></li>
+          <li><button type="button" data-view="users" id="nav-users" hidden>Pengguna</button></li>
+          <li><button type="button" data-view="settings" id="nav-settings" hidden>Pengaturan</button></li>
+        </ul>
+      </nav>
+      <section id="desk-main" aria-live="polite">
+        <p class="empty">Memuat meja redaksi…</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+  <script type="module" src="/assets/js/editor.js"></script>
+</body>
+</html>
