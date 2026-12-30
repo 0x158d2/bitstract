@@ -1,0 +1,27 @@
+# Blueprint Render.com: deploy seluruh BitStract (halaman + API + IPFS) dalam satu layanan.
+# Caranya: Render Dashboard -> New -> Blueprint -> pilih repo GitHub ini -> Apply.
+#
+# Catatan paket:
+#   plan: starter  -> disk permanen /data ikut tersimpan (data, akun, kunci master aman)
+#   plan: free     -> bisa buat coba-coba, tapi disk tidak tersedia: hapus blok "disk"
+#                     dan data akan kembali kosong tiap layanan restart/redeploy.
+services:
+  - type: web
+    name: bitstract
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: bitstract-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: BITSTRACT_DATA_DIR
+        value: /data
+      - key: BITSTRACT_WEB_DIR
+        value: /app/web
+      - key: SITE_NAME
+        value: BitStract
