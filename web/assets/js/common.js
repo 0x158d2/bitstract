@@ -247,13 +247,6 @@ function mastheadNodes({ config, stats, me, active }) {
     'div',
     { class: 'masthead__strip wrap' },
     el('span', {}, el('strong', {}, fmtToday())),
-    el(
-      'span',
-      {},
-      stats
-        ? `${stats.articles} berita · ${stats.revisions} revisi · ${stats.users} akun`
-        : 'arsip terverifikasi',
-    ),
     el('a', { href: '/verifikasi', class: 'masthead__verify' }, 'Verifikasi publik →'),
   );
 
@@ -267,6 +260,13 @@ function mastheadNodes({ config, stats, me, active }) {
       el('span', {}, config.site_name || 'BitStract'),
     ),
     el('p', { class: 'masthead__tagline' }, 'Jurnalisme yang bisa diperiksa siapa pun'),
+    el(
+      'p',
+      { class: 'masthead__meta' },
+      stats
+        ? `${stats.articles} berita · ${stats.revisions} revisi · ${stats.users} akun`
+        : 'arsip terverifikasi',
+    ),
   );
 
   const links = [
