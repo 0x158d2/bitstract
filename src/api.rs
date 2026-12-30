@@ -888,7 +888,7 @@ async fn create_article(
 
         let outcome = publish::publish_article(&st, &slug)
             .await
-            .map_err(|e| AppError::internal(format!("penerbitan gagal: {e}")))?;
+            .map_err(|e| AppError::internal(e))?;
         {
             let conn = st.conn();
             db::set_article_status(&conn, &slug, "published", Some(now_secs()))?;

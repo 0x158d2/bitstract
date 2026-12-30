@@ -105,6 +105,9 @@ impl Manager {
             ],
             &repo,
         );
+        // Gateway HTTP bawaan Kubo (port 8080) sering bentrok dengan port platform hosting.
+        // BitStract tidak memakainya (blok disajikan sendiri lewat /ipfs/{cid}), jadi matikan.
+        let _ = run(&bin, &["config", "Addresses.Gateway", ""], &repo);
 
         // Kalau mesinnya beramai sedikit (mis. container 512 MB), pakai profil Kubo
         // 'lowpower' supaya daemon mau hidup tanpa kehabisan memori.
