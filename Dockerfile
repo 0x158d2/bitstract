@@ -21,7 +21,8 @@ WORKDIR /app
 COPY --from=build /app/target/release/bitstract /usr/local/bin/bitstract
 COPY --from=build /app/target/release/bitstract-verify /usr/local/bin/bitstract-verify
 COPY web ./web
-ENV BITSTRACT_BIND=0.0.0.0:8787 \
+# PORT dipakai kalau platform hosting mengisinya (Render/Railway/Fly); kalau tidak, 8787.
+ENV PORT=8787 \
     BITSTRACT_DATA_DIR=/data \
     BITSTRACT_WEB_DIR=/app/web
 VOLUME /data
