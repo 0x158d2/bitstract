@@ -129,7 +129,7 @@ fn node_and_links(cid: &Cid, bytes: Option<&[u8]>) -> (DagNode, Vec<(Cid, String
             T_ARTICLE => {
                 dag_node.kind = "article".into();
                 let rev = cbor::get_int(n, "rev").unwrap_or(0) as u64;
-                dag_node.label = format!("revisi {rev}");
+                dag_node.label = format!("versi {rev}");
                 dag_node.rev = Some(rev);
                 dag_node.title = cbor::get_str(n, "title").map(|s| s.to_string());
                 dag_node.slug = cbor::get_str(n, "slug").map(|s| s.to_string());

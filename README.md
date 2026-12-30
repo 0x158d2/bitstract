@@ -390,3 +390,9 @@ API: `author.trust_score` di `/api/articles` & `/api/articles/{slug}`, `author_t
 - Unggah gambar ke IPFS (saat ini blok `img` memakai URL `https://…`).
 - Anti-spam: rate limit, moderasi draf, verifikasi email.
 - `graphify` / peta kode otomatis untuk navigasi repo (lihat `docs/PETA-KODE.md` untuk peta manual).
+
+### Gateway IPFS lokal &amp; catatan NAT
+
+- Setiap blok bisa dibuka lewat `GET /ipfs/{cid}` (tampilan DAG-JSON rapi) atau `/ipfs/{cid}?format=raw` (dag-cbor mentah).
+- Node Kubo lokal biasanya berada di belakang NAT sehingga gateway publik (ipfs.io / dweb.link) sering menjawab No providers found. Konten tetap terpin di node kamu, dan verifikasi publik berjalan lewat halaman Verifikasi, berkas .car, atau `/ipfs/{cid}`. Untuk cermin publik, jalankan node di server dengan port 4001 terbuka atau pakai pinning service.
+

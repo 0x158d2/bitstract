@@ -65,6 +65,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/api/dag/authors", get(dag_authors))
         .route("/api/dag/{cid}", get(dag_graph))
         .route("/api/blocks/{cid}", get(get_block))
+        .route("/ipfs/{cid}", get(ipfs_get))
         .route("/api/admin/users", get(admin_users))
         .route("/api/admin/users/{id}", put(admin_update_user))
         .route("/api/admin/settings", get(admin_get_settings).put(admin_put_settings))
@@ -1476,7 +1477,52 @@ async fn dag_graph(
         return Err(AppError::not_found("blok tidak ada di node ini"));
     }
 
-    let graph = crate::graph::build(&StoreSource(&st.store), &cid);
+    let mut graph = crate::graph::build(&StoreSource(&st.store), &cid);
+
+    // Root artikel: tambahkan simpul akun penulis di depan → akun → versi 1 → versi 2 → …
+    if graph.kind == "article" {
+        if let Some(bytes) = st.store.get(&cid).ok().flatten() {
+            if let Ok(doc) = content::read_article(&cid, &bytes) {
+                if let Ok(pk) = hex::decode(&doc.author.pubkey) {
+                    if let Ok((code, _)) = content::author_identity(&doc.author.handle, &pk) {
+                        let trust = {
+                            let conn = st.conn();
+                            db::find_user_by_handle(&conn, &doc.author.handle)
+                                .ok()
+                                .flatten()
+                                .map(|u| u.trust_score)
+                                .unwrap_or(0)
+                        };
+                        let genesis = graph.root.clone();
+                        graph.edges.push(crate::graph::DagEdge {
+                            from: code.to_string(),
+                            to: genesis,
+                            label: "berita".into(),
+                            kind: "author-article".into(),
+                        });
+                        graph.nodes.insert(
+                            0,
+                            crate::graph::DagNode {
+                                id: code.to_string(),
+                                kind: "author".into(),
+                                label: format!("@{}", doc.author.handle),
+                                title: Some(doc.author.name.clone()),
+                                slug: Some(doc.author.handle.clone()),
+                                rev: None,
+                                size: 0,
+                                sig_ok: None,
+                                missing: false,
+                                trust: Some(trust),
+                            },
+                        );
+                        graph.root = code.to_string();
+                        graph.kind = "author".into();
+                    }
+                }
+            }
+        }
+    }
+
     Ok(Json(serde_json::to_value(&graph)?))
 }
 
@@ -1527,6 +1573,41 @@ async fn dag_authors(
 
     let graph = crate::graph::build_author_graph(&StoreSource(&st.store), &seeds);
     Ok(Json(serde_json::to_value(&graph)?))
+}
+
+
+/// Gateway IPFS lokal: `/ipfs/{cid}` menampilkan blok sebagai DAG-JSON rapi (bisa dibaca di browser),
+/// `?format=raw` mengembalikan byte dag-cbor apa adanya.
+async fn ipfs_get(
+    State(st): State<SharedState>,
+    Path(cid_str): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> ApiResult<Response> {
+    let cid = cbor::parse_cid(&cid_str).map_err(AppError::bad)?;
+    let bytes = st
+        .store
+        .get(&cid)?
+        .ok_or_else(|| AppError::not_found("blok tidak ada di node ini"))?;
+
+    if matches!(q.get("format").map(|s| s.as_str()), Some("raw")) {
+        let mut resp = bytes.into_response();
+        resp.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/vnd.ipld.dag-cbor"),
+        );
+        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+        return Ok(resp);
+    }
+
+    let node = cbor::decode(&bytes).map_err(AppError::internal)?;
+    let pretty = serde_json::to_string_pretty(&cbor::ipld_to_json(&node))?;
+    let mut resp = pretty.into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    Ok(resp)
 }
 
 async fn get_block(State(st): State<SharedState>, Path(cid_str): Path<String>) -> ApiResult<Response> {

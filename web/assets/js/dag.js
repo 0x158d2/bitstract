@@ -349,7 +349,7 @@ export function renderDagGraph(host, graph) {
         : node.kind === 'author'
           ? 'akun penulis'
           : node.kind === 'article'
-            ? `artikel · revisi ${node.rev}`
+            ? `artikel · versi ${node.rev}`
             : node.missing
               ? 'blok hilang'
               : 'blok';

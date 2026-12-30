@@ -125,9 +125,6 @@ function render(article, data, viewingRev, report) {
         el('span', {}, fmtDate(article.created)),
         el('span', {}, '·'),
         el('span', {}, `± ${readingMinutes(article.body)} menit baca`),
-        article.sig_ok && report.ok
-          ? el('span', { class: 'stamp', title: 'Tanda tangan Ed25519 sah · rantai revisi utuh' }, 'terverifikasi')
-          : null,
       ),
     ),
   );
@@ -186,10 +183,6 @@ function render(article, data, viewingRev, report) {
     el('a', { class: 'btn btn--sm btn--ghost', href: `/verifikasi?cid=${encodeURIComponent(currentCid)}` }, 'Buka di halaman verifikasi'),
   );
 
-  if (site.me && (site.me.role === 'admin' || site.me.handle === article.author.handle)) {
-    actions.append(el('a', { class: 'btn btn--sm btn--ghost', href: `/dashboard?edit=${encodeURIComponent(slug)}` }, 'Ubah berita'));
-  }
-
   const panel = el(
     'section',
     { class: 'verify-panel', id: 'verifikasi', 'aria-label': 'Verifikasi' },
@@ -224,13 +217,13 @@ function render(article, data, viewingRev, report) {
           'a',
           {
             class: 'btn btn--sm btn--ghost',
-            href: `${(site.config.ipfs_gateway || 'https://dweb.link').replace(/\/+$/, '')}/ipfs/${currentCid}`,
+            href: `/ipfs/${currentCid}`,
             target: '_blank',
             rel: 'noopener noreferrer',
+            title: 'Tampilkan data mentah berita dari IPFS (DAG-JSON)',
           },
-          'Buka di IPFS ↗',
+          'Lihat data di IPFS ↗',
         ),
-        el('a', { class: 'btn btn--sm btn--ghost', href: `/verifikasi?cid=${encodeURIComponent(currentCid)}` }, 'Graf bukti'),
       ),
     ),
   );
