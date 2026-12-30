@@ -1,4 +1,4 @@
-# Keputusan desain UI — "broadsheet, bukan template AI"
+# Keputusan desain UI - "broadsheet, bukan template AI"
 
 Tujuan: situs berita yang terasa seperti terbitan cetak editorial, bukan landing page SaaS.
 Aturan yang dipegang:
@@ -28,15 +28,15 @@ Aturan yang dipegang:
 
 ## Referensi yang ditelaah
 
-- TryGhost/Editorial — <https://github.com/tryGhost/editorial> : tata letak editorial
+- TryGhost/Editorial - <https://github.com/tryGhost/editorial> : tata letak editorial
   dengan fokus konten; diambil semangat *masthead kuat + ruang baca lapang*.
-- sawyerpollard/Frost — <https://github.com/sawyerpollard/Frost> : tema surat kabar
+- sawyerpollard/Frost - <https://github.com/sawyerpollard/Frost> : tema surat kabar
   berbasis Casper; referensi struktur halaman indeks/artikel/tag.
-- TryGhost/Casper — <https://github.com/tryghost/casper> : disiplin tipografi artikel
+- TryGhost/Casper - <https://github.com/tryghost/casper> : disiplin tipografi artikel
   (ukuran judul, dek, byline) yang jadi pembanding ukuran body 66ch.
-- geoffmcnamara/newspaper-hugo-subtheme — <https://github.com/geoffmcnamara/newspaper-hugo-subtheme> :
+- geoffmcnamara/newspaper-hugo-subtheme - <https://github.com/geoffmcnamara/newspaper-hugo-subtheme> :
   contoh klasik nuansa koran cetak (kutipan Silke Voigts / CodePen `jldif`).
-- Newsly "The Broadsheet" — <https://ghost-theme.com/documentation/newsly/> : pembanding
+- Newsly "The Broadsheet" - <https://ghost-theme.com/documentation/newsly/> : pembanding
   bagaimana tema berita modern menata hero + seksi berbasis rubrik.
 
 Yang **tidak** diambil dari referensi: font eksternal berbayar, ikon vektor bertumpuk,
@@ -66,7 +66,7 @@ animasi hero, grid kartu bergaya marketplace, atau komponen UI ala dashboard Saa
 - Paragraf pertama (lede) 1.14em + drop cap; estimasi “± N menit baca” di byline (200 kata/menit).
 - Kotak **Baca berikutnya** di bawah artikel: 2 berita lain dari rubrik yang sama.
 - Editor: peringatan halus bila ada ≥5 blok paragraf berturut-turut, dan tombol **”** pada blok
-  paragraf untuk mengubahnya jadi kutipan (pull-quote) — mendorong variasi visual tanpa memblokir.
+  paragraf untuk mengubahnya jadi kutipan (pull-quote) - mendorong variasi visual tanpa memblokir.
 
 ## Berkas
 
