@@ -2279,88 +2279,7 @@ body.drawer-open {
   .nav__toggle {
     display: inline-flex;
   }
-  .masthead__links {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  justify-self: end;
-}
-
-.masthead__layanan {
-  color: var(--ink-soft);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-}
-
-.masthead__layanan:hover {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
-}
-
-/* Popup Layanan: mengambang di atas halaman (id="layanan") */
-body.layanan-open {
-  overflow: hidden;
-}
-
-.layanan-pop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.2rem;
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.layanan-pop[hidden] {
-  display: none;
-}
-
-.layanan-pop__card {
-  position: relative;
-  width: min(24rem, 100%);
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  padding: 1.4rem 1.3rem 1.2rem;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-}
-
-.layanan-pop__close {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.7rem;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 1.4rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.layanan-pop__close:hover {
-  color: var(--ink);
-}
-
-.layanan-pop__title {
-  font-family: var(--serif);
-  font-weight: 600;
-  font-size: 1.5rem;
-  letter-spacing: -0.01em;
-  margin: 0.3rem 0 0.5rem;
-}
-
-.layanan-pop__text {
-  margin: 0 0 0.9rem;
-  color: var(--ink-soft);
-  font-family: var(--serif);
-  font-size: 1rem;
-  line-height: 1.45;
-}
-
-.masthead__verify {
+  .masthead__verify {
     display: none;
   }
   .search-top {
@@ -2553,4 +2472,97 @@ body.layanan-open {
   .article {
     max-width: none;
   }
+}
+
+/* --- Menu Layanan + popup mengambang (id="layanan") ----------------------- */
+
+.masthead__verify {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.masthead__verify:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+.masthead__links {
+display: flex;
+align-items: baseline;
+gap: 1rem;
+justify-self: end;
+}
+
+.masthead__layanan {
+color: var(--ink-soft);
+text-decoration: none;
+border-bottom: 1px solid transparent;
+}
+
+.masthead__layanan:hover {
+color: var(--ink);
+border-bottom-color: var(--accent);
+}
+
+/* Popup Layanan: mengambang di atas halaman (id="layanan") */
+body.layanan-open {
+overflow: hidden;
+}
+
+.layanan-pop {
+position: fixed;
+inset: 0;
+z-index: 90;
+display: flex;
+align-items: center;
+justify-content: center;
+padding: 1.2rem;
+background: rgba(0, 0, 0, 0.55);
+}
+
+.layanan-pop[hidden] {
+display: none;
+}
+
+.layanan-pop__card {
+position: relative;
+width: min(24rem, 100%);
+background: var(--paper);
+color: var(--ink);
+border: 1px solid var(--rule);
+border-radius: var(--radius);
+padding: 1.4rem 1.3rem 1.2rem;
+box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.layanan-pop__close {
+position: absolute;
+top: 0.55rem;
+right: 0.7rem;
+border: 0;
+background: transparent;
+color: var(--muted);
+font-size: 1.4rem;
+line-height: 1;
+cursor: pointer;
+}
+
+.layanan-pop__close:hover {
+color: var(--ink);
+}
+
+.layanan-pop__title {
+font-family: var(--serif);
+font-weight: 600;
+font-size: 1.5rem;
+letter-spacing: -0.01em;
+margin: 0.3rem 0 0.5rem;
+}
+
+.layanan-pop__text {
+margin: 0 0 0.9rem;
+color: var(--ink-soft);
+font-family: var(--serif);
+font-size: 1rem;
+line-height: 1.45;
 }
