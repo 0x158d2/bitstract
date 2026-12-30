@@ -1920,6 +1920,38 @@ body.drawer-open {
   text-align: center;
 }
 
+.drawer__logout {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 0.55rem 0.8rem;
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.drawer__logout:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* Tombol Keluar di sidebar Meja Redaksi: khusus layar HP */
+.desk__nav li.desk__nav__logout {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .desk__nav li.desk__nav__logout {
+    display: block;
+  }
+}
+
 .search-top {
   display: none;
 }

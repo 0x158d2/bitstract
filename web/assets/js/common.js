@@ -96,6 +96,34 @@ export function safeUrl(url) {
 // --- UI kecil ---------------------------------------------------------------
 
 let toastTimer = null;
+/**
+ * Keluar total: hapus sesi Internet Identity yang tersimpan di browser (IndexedDB)
+ * supaya tidak "nyangkut" waktu mau masuk lagi, cabut sesi server, lalu ke beranda.
+ */
+export async function logout() {
+  try {
+    const mod = await import('/assets/vendor/icp-auth-client.js');
+    const client = await mod.AuthClient.create();
+    await client.logout();
+  } catch {
+    // Kalau SDK gagal dimuat, tetap lanjut logout sisi server.
+  }
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch {
+    // abaikan; tetap bersihkan sesi lokal
+  }
+  try {
+    // Sapu sisa data Internet Identity di localStorage juga (kalau ada versi lama).
+    for (const key of Object.keys(localStorage)) {
+      if (/identity|ic-|ii_|delegation/i.test(key)) localStorage.removeItem(key);
+    }
+  } catch {
+    // localStorage bisa diblokir; abaikan
+  }
+  location.href = '/';
+}
+
 export function toast(message, kind = 'info') {
   let node = $('.toast');
   if (!node) {
@@ -188,7 +216,7 @@ export async function initSite({ active = '' } = {}) {
   if (oldBackdrop) oldBackdrop.remove();
   const oldPanel = $('#rubrik-drawer');
   if (oldPanel) oldPanel.remove();
-  document.body.append(...drawerNodes({ config, active }));
+  document.body.append(...drawerNodes({ config, active, me }));
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') closeDrawer();
   });
@@ -296,12 +324,7 @@ function mastheadNodes({ config, stats, me, active }) {
             on: {
               click: async (ev) => {
                 ev.preventDefault();
-                try {
-                  await api('/api/auth/logout', { method: 'POST' });
-                  location.href = '/';
-                } catch {
-                  toast('Gagal keluar', 'err');
-                }
+                await logout();
               },
             },
           },
@@ -356,7 +379,7 @@ function barsIcon() {
   return svg;
 }
 
-function drawerNodes({ config, active }) {
+function drawerNodes({ config, active, me }) {
   const sections =
     Array.isArray(config && config.sections) && config.sections.length
       ? config.sections
@@ -395,6 +418,22 @@ function drawerNodes({ config, active }) {
     el(
       'div',
       { class: 'drawer__foot' },
+      me
+        ? el(
+            'button',
+            {
+              class: 'drawer__logout',
+              type: 'button',
+              on: {
+                click: async () => {
+                  closeDrawer();
+                  await logout();
+                },
+              },
+            },
+            `Keluar (@${me.handle})`,
+          )
+        : null,
       el(
         'a',
         { href: '/download/apk', download: '', class: 'drawer__download' },

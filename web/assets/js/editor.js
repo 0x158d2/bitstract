@@ -12,6 +12,7 @@ import {
   statusBadge,
   toast,
   copyText,
+  logout,
 } from './common.js';
 
 const site = await initSite({ active: 'dashboard' });
@@ -56,6 +57,8 @@ async function boot() {
     $('#nav-settings').hidden = false;
   }
   navButtons.forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.view)));
+  const logoutBtn = $('#nav-logout');
+  if (logoutBtn) logoutBtn.addEventListener('click', () => logout());
 
   const params = new URLSearchParams(location.search);
   const editParam = params.get('edit');
