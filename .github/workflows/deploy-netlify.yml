@@ -1,0 +1,38 @@
+name: Deploy web ke Netlify
+
+# Opsional. Hanya berjalan bila dua secret repositori ini diisi:
+#   NETLIFY_AUTH_TOKEN  - Personal access token Netlify (User settings → Applications)
+#   NETLIFY_SITE_ID     - Site ID (Site configuration → General → Site ID)
+# Tanpa secret, job dilewati (tidak gagal).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "netlify.toml"
+      - ".github/workflows/deploy-netlify.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek secret tersedia
+        id: cek
+        run: |
+          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
+            echo "siap=ya" >> "$GITHUB_OUTPUT"
+          else
+            echo "siap=tidak" >> "$GITHUB_OUTPUT"
+            echo "Secret Netlify belum diisi — deploy dilewati."
+          fi
+
+      - name: Deploy folder web ke Netlify
+        if: steps.cek.outputs.siap == 'ya'
+        run: npx --yes netlify-cli@latest deploy --prod --dir=web --message "${{ github.event.head_commit.message || 'deploy manual' }}"

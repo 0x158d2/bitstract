@@ -1,0 +1,69 @@
+# Netlify: hosting frontend statis (folder `web/`) + proxy ke backend Rust.
+#
+# Netlify TIDAK bisa menjalankan server Rust/SQLite/IPFS. Jadi arsitekturnya:
+#   Browser → Netlify (HTML/CSS/JS dari folder web/)
+#           → /api/* dan /ipfs/* diproxy ke backend Rust yang berjalan di VPS / Render / Railway / Fly.
+#
+# Langkah:
+#   1. Deploy backend Rust (lihat README bagian "Hosting") dan catat URL publiknya.
+#   2. Ganti GANTI-DENGAN-URL-BACKEND di bawah dengan URL itu (tanpa garis miring akhir), mis.
+#        to = "https://bitstract-backend.onrender.com/api/:splat"
+#   3. Import repo ini di Netlify (build command dikosongkan, publish directory `web`).
+
+[build]
+  publish = "web"
+  command = ""
+
+# --- Proxy API & gateway IPFS ke backend Rust ---------------------------------
+[[redirects]]
+  from = "/api/*"
+  to = "https://GANTI-DENGAN-URL-BACKEND/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/ipfs/*"
+  to = "https://GANTI-DENGAN-URL-BACKEND/ipfs/:splat"
+  status = 200
+  force = true
+
+# --- Rute halaman: sajikan berkas HTML masing-masing (rewrite, bukan redirect) -
+[[redirects]]
+  from = "/berita/*"
+  to = "/berita.html"
+  status = 200
+
+[[redirects]]
+  from = "/penulis/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/verifikasi"
+  to = "/verifikasi.html"
+  status = 200
+
+[[redirects]]
+  from = "/dashboard"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/masuk"
+  to = "/masuk.html"
+  status = 200
+
+[[redirects]]
+  from = "/daftar"
+  to = "/daftar.html"
+  status = 200
+
+[[redirects]]
+  from = "/atur-username"
+  to = "/atur-username.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"

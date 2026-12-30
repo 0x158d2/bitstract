@@ -75,7 +75,11 @@ pub async fn inspect(state: &AppState, slug: &str) -> Result<PublishInspect, Str
     if !missing.is_empty() {
         return Err(format!(
             "blok hilang di blockstore: {}",
-            missing.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ")
+            missing
+                .iter()
+                .map(|c| c.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
 
@@ -288,7 +292,11 @@ fn scan_text<F: FnMut(&str, &str, &str)>(field: &str, text: &str, push: &mut F) 
         push("info", field, "memuat nomor telepon (data pribadi)");
     }
     if has_digit_run(bytes, 16) {
-        push("sedang", field, "memuat 16 digit angka berurutan (kemungkinan NIK)");
+        push(
+            "sedang",
+            field,
+            "memuat 16 digit angka berurutan (kemungkinan NIK)",
+        );
     }
     if let Some(len) = longest_token(bytes) {
         if len >= 40 {
@@ -355,7 +363,9 @@ fn has_credential_assignment(bytes: &[u8], kw: &[u8]) -> bool {
                 }
                 if let Some(pos) = sep {
                     let mut k = pos + 1;
-                    while k < bytes.len() && (bytes[k] == b' ' || bytes[k] == b'"' || bytes[k] == b'\'') {
+                    while k < bytes.len()
+                        && (bytes[k] == b' ' || bytes[k] == b'"' || bytes[k] == b'\'')
+                    {
                         k += 1;
                     }
                     let mut run = 0;
@@ -395,7 +405,9 @@ fn has_email(bytes: &[u8]) -> bool {
             }
             let local_len = i - l;
             let mut r = i + 1;
-            while r < bytes.len() && (bytes[r].is_ascii_alphanumeric() || bytes[r] == b'.' || bytes[r] == b'-') {
+            while r < bytes.len()
+                && (bytes[r].is_ascii_alphanumeric() || bytes[r] == b'.' || bytes[r] == b'-')
+            {
                 r += 1;
             }
             let domain = &bytes[i + 1..r];
@@ -433,7 +445,9 @@ fn has_phone(bytes: &[u8]) -> bool {
             let run = &bytes[i..end];
             let starts_local = run.starts_with(b"08");
             let starts_intl = run.starts_with(b"62") || run.starts_with(b"+62");
-            if (starts_local && (10..=14).contains(&digits)) || (starts_intl && (11..=15).contains(&digits)) {
+            if (starts_local && (10..=14).contains(&digits))
+                || (starts_intl && (11..=15).contains(&digits))
+            {
                 return true;
             }
             i = end.max(i + 1);
@@ -500,16 +514,28 @@ mod tests {
 
     #[test]
     fn token_dan_kredensial_terdeteksi() {
-        assert!(scan("kunci AWS: AKIAIOSFODNN7EXAMPLE").iter().any(|(l, _)| l == "tinggi"));
-        assert!(scan("password = rahasia123").iter().any(|(l, _)| l == "tinggi"));
-        assert!(scan("ghp_abcdefghijklmnopqrstuvwxyz0123").iter().any(|(l, _)| l == "tinggi"));
+        assert!(scan("kunci AWS: AKIAIOSFODNN7EXAMPLE")
+            .iter()
+            .any(|(l, _)| l == "tinggi"));
+        assert!(scan("password = rahasia123")
+            .iter()
+            .any(|(l, _)| l == "tinggi"));
+        assert!(scan("ghp_abcdefghijklmnopqrstuvwxyz0123")
+            .iter()
+            .any(|(l, _)| l == "tinggi"));
     }
 
     #[test]
     fn data_pribadi_ditandai() {
-        assert!(scan("hubungi budi@contoh.id untuk keterangan").iter().any(|(l, _)| l == "info"));
-        assert!(scan("nomor 081234567890 bisa dihubungi").iter().any(|(l, _)| l == "info"));
-        assert!(scan("NIK 3201010101010001").iter().any(|(l, _)| l == "sedang"));
+        assert!(scan("hubungi budi@contoh.id untuk keterangan")
+            .iter()
+            .any(|(l, _)| l == "info"));
+        assert!(scan("nomor 081234567890 bisa dihubungi")
+            .iter()
+            .any(|(l, _)| l == "info"));
+        assert!(scan("NIK 3201010101010001")
+            .iter()
+            .any(|(l, _)| l == "sedang"));
     }
 
     #[test]

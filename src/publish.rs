@@ -61,7 +61,10 @@ pub fn rebuild_index(
         entries.insert(slug, cid);
     }
     let (index_cid, index_bytes) = content::build_index(&entries, now_secs())?;
-    state.store.put(&index_cid, &index_bytes).map_err(|e| e.to_string())?;
+    state
+        .store
+        .put(&index_cid, &index_bytes)
+        .map_err(|e| e.to_string())?;
     Ok((index_cid, index_bytes, entries.len()))
 }
 
@@ -83,14 +86,21 @@ pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutc
     if !missing.is_empty() {
         return Err(format!(
             "blok hilang di blockstore: {}",
-            missing.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ")
+            missing
+                .iter()
+                .map(|c| c.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
 
     // Ekspor CAR v1 (immutable, dinamai dari CID head).
     let car_bytes = state.store.car_of(&head)?;
     let car_cid = cbor::cid_of_bytes(&car_bytes)?.to_string();
-    let car_file = format!("{slug}-{}.car", &head.to_string()[..head.to_string().len().min(12)]);
+    let car_file = format!(
+        "{slug}-{}.car",
+        &head.to_string()[..head.to_string().len().min(12)]
+    );
     let car_dir = state.cfg.car_dir();
     fs::create_dir_all(&car_dir).map_err(|e| format!("buat direktori CAR: {e}"))?;
     fs::write(car_dir.join(&car_file), &car_bytes).map_err(|e| format!("tulis CAR: {e}"))?;
@@ -119,7 +129,12 @@ pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutc
             for (cid, bytes) in &blocks {
                 let key = format!("blocks/{cid}");
                 match storj
-                    .put(&state.http, &key, bytes.clone(), "application/vnd.ipld.dag-cbor")
+                    .put(
+                        &state.http,
+                        &key,
+                        bytes.clone(),
+                        "application/vnd.ipld.dag-cbor",
+                    )
                     .await
                 {
                     Ok(()) => uploaded_blocks += 1,
@@ -127,13 +142,23 @@ pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutc
                 }
             }
             if let Err(e) = storj
-                .put(&state.http, &format!("blocks/{index_cid}"), index_bytes.clone(), "application/vnd.ipld.dag-cbor")
+                .put(
+                    &state.http,
+                    &format!("blocks/{index_cid}"),
+                    index_bytes.clone(),
+                    "application/vnd.ipld.dag-cbor",
+                )
                 .await
             {
                 errors.push(e);
             }
             if let Err(e) = storj
-                .put(&state.http, &format!("car/{car_file}"), car_bytes.clone(), "application/vnd.ipld.car")
+                .put(
+                    &state.http,
+                    &format!("car/{car_file}"),
+                    car_bytes.clone(),
+                    "application/vnd.ipld.car",
+                )
                 .await
             {
                 errors.push(e);

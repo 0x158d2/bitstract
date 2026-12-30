@@ -68,7 +68,10 @@ pub fn router(state: SharedState) -> Router {
         .route("/ipfs/{cid}", get(ipfs_get))
         .route("/api/admin/users", get(admin_users))
         .route("/api/admin/users/{id}", put(admin_update_user))
-        .route("/api/admin/settings", get(admin_get_settings).put(admin_put_settings))
+        .route(
+            "/api/admin/settings",
+            get(admin_get_settings).put(admin_put_settings),
+        )
         .route("/api/admin/settings/test", post(admin_test_settings))
         .route("/api/admin/sync/storj", post(admin_sync_storj))
         .route("/api/authors", get(authors_overview))
@@ -149,7 +152,11 @@ async fn create_token(
     let user = require_user(&st, &headers)?;
     require_username(&user)?;
     let raw_name: String = req.name.trim().chars().take(40).collect();
-    let name = if raw_name.is_empty() { "token".to_string() } else { raw_name };
+    let name = if raw_name.is_empty() {
+        "token".to_string()
+    } else {
+        raw_name
+    };
 
     let raw = format!("bst_{}", hex::encode(crypto::random_bytes::<24>()));
     let hash = cbor::sha256_hex(raw.as_bytes());
@@ -192,7 +199,8 @@ async fn delete_token(
 }
 
 fn require_user(state: &AppState, headers: &HeaderMap) -> ApiResult<UserRow> {
-    session_user(state, headers).ok_or_else(|| AppError::unauthorized("perlu masuk terlebih dahulu"))
+    session_user(state, headers)
+        .ok_or_else(|| AppError::unauthorized("perlu masuk terlebih dahulu"))
 }
 
 fn require_admin(state: &AppState, headers: &HeaderMap) -> ApiResult<UserRow> {
@@ -221,7 +229,6 @@ fn user_json(u: &UserRow) -> Value {
         "created_at": u.created_at,
     })
 }
-
 
 /// Ambil URL gambar pertama dari blok isi berita (blok `img`) untuk dipakai sebagai foto daftar.
 fn cover_image(st: &SharedState, head_cid: &str) -> Option<String> {
@@ -284,7 +291,10 @@ fn unique_slug(conn: &Connection, base: &str) -> rusqlite::Result<String> {
             return Ok(candidate);
         }
     }
-    Ok(format!("{base}-{}", hex::encode(crypto::random_bytes::<3>())))
+    Ok(format!(
+        "{base}-{}",
+        hex::encode(crypto::random_bytes::<3>())
+    ))
 }
 
 fn load_author_secret(state: &AppState, user: &UserRow) -> ApiResult<[u8; crypto::SECKEY_LEN]> {
@@ -312,7 +322,12 @@ async fn get_config(State(st): State<SharedState>) -> Json<Value> {
     let (ipfs_gateway, storj_public_base, has_storj, has_ai) = {
         let conn = st.conn();
         let rt = settings::load(&conn, &st.cfg.master_key, &st.cfg);
-        (rt.ipfs_gateway, rt.storj_public_base, rt.storj.is_some(), rt.ai.is_some())
+        (
+            rt.ipfs_gateway,
+            rt.storj_public_base,
+            rt.storj.is_some(),
+            rt.ai.is_some(),
+        )
     };
     Json(json!({
         "site_name": st.cfg.site_name,
@@ -340,7 +355,10 @@ async fn stats(State(st): State<SharedState>) -> ApiResult<Json<Value>> {
     })))
 }
 
-async fn feed(State(st): State<SharedState>, Query(q): Query<HashMap<String, String>>) -> ApiResult<Json<Value>> {
+async fn feed(
+    State(st): State<SharedState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> ApiResult<Json<Value>> {
     let limit = q
         .get("limit")
         .and_then(|v| v.parse::<i64>().ok())
@@ -355,12 +373,9 @@ async fn feed(State(st): State<SharedState>, Query(q): Query<HashMap<String, Str
 // Auth
 // ---------------------------------------------------------------------------
 
-
-
 /// Verifikasi OTP email -> akun aktif & langsung diberi sesi.
 
 /// Kirim ulang OTP. Selalu membalas 200 agar tidak membocorkan email terdaftar/tidak.
-
 
 async fn logout(State(st): State<SharedState>, headers: HeaderMap) -> ApiResult<Response> {
     if let Some(token) = auth::token_from_headers(&headers) {
@@ -374,16 +389,6 @@ async fn me(State(st): State<SharedState>, headers: HeaderMap) -> ApiResult<Json
     let user = require_user(&st, &headers)?;
     Ok(Json(json!({ "user": user_json(&user) })))
 }
-
-
-
-
-
-
-
-
-
-
 
 #[derive(Deserialize)]
 struct IcpLoginReq {
@@ -420,7 +425,11 @@ async fn icp_login(
                 u.id
             }
             None => {
-                let short: String = principal.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
+                let short: String = principal
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .take(8)
+                    .collect();
                 let mut handle = format!("icp-{short}");
                 let mut i = 2;
                 while db::find_user_by_handle(&conn, &handle)?.is_some() {
@@ -438,8 +447,11 @@ async fn icp_login(
                 )?;
                 let role = if icp_count == 0 { "admin" } else { "user" };
                 let (secret, public) = crypto::new_keypair();
-                let sealed = crypto::seal(&st.cfg.master_key, &secret).map_err(AppError::internal)?;
-                let id = db::create_user(&conn, &handle, &name, &email, role, "!icp", &public, &sealed, now, true)?;
+                let sealed =
+                    crypto::seal(&st.cfg.master_key, &secret).map_err(AppError::internal)?;
+                let id = db::create_user(
+                    &conn, &handle, &name, &email, role, "!icp", &public, &sealed, now, true,
+                )?;
                 db::link_icp_principal(&conn, id, &principal)?;
                 id
             }
@@ -450,7 +462,8 @@ async fn icp_login(
 
     let user = {
         let conn = st.conn();
-        db::find_user_by_id(&conn, user_id)?.ok_or_else(|| AppError::internal("pengguna gagal dibuat"))?
+        db::find_user_by_id(&conn, user_id)?
+            .ok_or_else(|| AppError::internal("pengguna gagal dibuat"))?
     };
 
     Ok(ok_json(
@@ -458,7 +471,6 @@ async fn icp_login(
         Some(auth::session_cookie(&token, max_age, false)),
     ))
 }
-
 
 #[derive(Deserialize)]
 struct UsernameReq {
@@ -524,10 +536,13 @@ async fn set_username(
     Ok(Json(json!({ "user": user_json(&updated) })))
 }
 
-
 fn ai_rate_limited(err: &str) -> bool {
     let l = err.to_lowercase();
-    l.contains("free_limit") || l.contains("402") || l.contains("429") || l.contains("rate limit") || l.contains("too many")
+    l.contains("free_limit")
+        || l.contains("402")
+        || l.contains("429")
+        || l.contains("rate limit")
+        || l.contains("too many")
 }
 
 /// Pemeriksaan konsistensi AI untuk berita yang baru terbit.
@@ -552,7 +567,12 @@ async fn run_ai_check(state: &SharedState, slug: &str, head_cid: &str, author_id
     v
 }
 
-async fn run_ai_check_core(state: &SharedState, slug: &str, head_cid: &str, author_id: i64) -> Value {
+async fn run_ai_check_core(
+    state: &SharedState,
+    slug: &str,
+    head_cid: &str,
+    author_id: i64,
+) -> Value {
     let rt = {
         let conn = state.conn();
         settings::load(&conn, &state.cfg.master_key, &state.cfg)
@@ -672,8 +692,16 @@ async fn list_articles(
     headers: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult<Json<Value>> {
-    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(20).clamp(1, 100);
-    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0).max(0);
+    let limit = q
+        .get("limit")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(20)
+        .clamp(1, 100);
+    let offset = q
+        .get("offset")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0)
+        .max(0);
     let mine = matches!(q.get("mine").map(|s| s.as_str()), Some("1") | Some("true"));
 
     let mut filter = ListFilter {
@@ -712,7 +740,9 @@ async fn list_articles(
         })
         .collect();
 
-    Ok(Json(json!({ "items": items, "limit": limit, "offset": offset })))
+    Ok(Json(
+        json!({ "items": items, "limit": limit, "offset": offset }),
+    ))
 }
 
 async fn get_article(
@@ -723,7 +753,8 @@ async fn get_article(
     let viewer = session_user(&st, &headers);
     let (article, history) = {
         let conn = st.conn();
-        let article = db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+        let article = db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
         if article.status != "published" {
             let Some(user) = viewer.as_ref() else {
                 return Err(AppError::not_found("berita tidak ditemukan"));
@@ -774,7 +805,9 @@ async fn create_article(
         return Err(AppError::bad("slug tidak valid"));
     }
     input.tags = auth::normalize_tags(&input.tags);
-    input.section = content::normalize_section(&input.section).unwrap_or("Umum").to_string();
+    input.section = content::normalize_section(&input.section)
+        .unwrap_or("Umum")
+        .to_string();
     content::validate_input(&input).map_err(AppError::bad)?;
 
     let secret = load_author_secret(&st, &user)?;
@@ -785,8 +818,9 @@ async fn create_article(
         let conn = st.conn();
         let slug = unique_slug(&conn, &input.slug)?;
         input.slug = slug.clone();
-        let (cid, bytes) = content::build_article(&input, &author_ref(&user), 1, now, None, &secret)
-            .map_err(AppError::internal)?;
+        let (cid, bytes) =
+            content::build_article(&input, &author_ref(&user), 1, now, None, &secret)
+                .map_err(AppError::internal)?;
         (slug, cid, bytes)
     };
 
@@ -808,12 +842,25 @@ async fn create_article(
             "draft",
             now,
         )?;
-        db::insert_revision(&conn, &cid.to_string(), &slug, 1, None, user.id, now, "draf awal", bytes.len() as i64)?;
+        db::insert_revision(
+            &conn,
+            &cid.to_string(),
+            &slug,
+            1,
+            None,
+            user.id,
+            now,
+            "draf awal",
+            bytes.len() as i64,
+        )?;
     }
 
     // Mode otomatisasi: ?publish=1 → langsung terbitkan setelah dibuat.
     // Bila konten memuat pola sensitif, tambahkan juga ?acknowledge=1.
-    if matches!(q.get("publish").map(|s| s.as_str()), Some("1") | Some("true") | Some("yes")) {
+    if matches!(
+        q.get("publish").map(|s| s.as_str()),
+        Some("1") | Some("true") | Some("yes")
+    ) {
         let ack = matches!(
             q.get("acknowledge").map(|s| s.as_str()),
             Some("1") | Some("true") | Some("yes")
@@ -877,10 +924,13 @@ async fn update_article(
     require_username(&user)?;
     let article = {
         let conn = st.conn();
-        db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
     };
     if !can_edit(&user, &article) {
-        return Err(AppError::forbidden("hanya penulis atau admin yang boleh mengubah"));
+        return Err(AppError::forbidden(
+            "hanya penulis atau admin yang boleh mengubah",
+        ));
     }
     if article.status == "archived" {
         return Err(AppError::conflict("berita sudah diarsipkan"));
@@ -888,7 +938,9 @@ async fn update_article(
 
     input.slug = slug.clone();
     input.tags = auth::normalize_tags(&input.tags);
-    input.section = content::normalize_section(&input.section).unwrap_or("Umum").to_string();
+    input.section = content::normalize_section(&input.section)
+        .unwrap_or("Umum")
+        .to_string();
     content::validate_input(&input).map_err(AppError::bad)?;
 
     let secret = load_author_secret(&st, &user)?;
@@ -897,9 +949,12 @@ async fn update_article(
     let prev = cbor::parse_cid(&article.head_cid).map_err(AppError::internal)?;
     let tags_json = serde_json::to_string(&input.tags)?;
 
-    let (cid, bytes) = content::build_article(&input, &author_ref(&user), rev, now, Some(prev), &secret)
+    let (cid, bytes) =
+        content::build_article(&input, &author_ref(&user), rev, now, Some(prev), &secret)
+            .map_err(AppError::internal)?;
+    st.store
+        .put_verified(&cid, &bytes)
         .map_err(AppError::internal)?;
-    st.store.put_verified(&cid, &bytes).map_err(AppError::internal)?;
 
     {
         let conn = st.conn();
@@ -959,10 +1014,13 @@ async fn publish_article(
     require_username(&user)?;
     let article = {
         let conn = st.conn();
-        db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
     };
     if !can_edit(&user, &article) {
-        return Err(AppError::forbidden("hanya penulis atau admin yang boleh menerbitkan"));
+        return Err(AppError::forbidden(
+            "hanya penulis atau admin yang boleh menerbitkan",
+        ));
     }
     if article.status == "archived" {
         return Err(AppError::conflict("berita sudah diarsipkan"));
@@ -1008,7 +1066,8 @@ async fn inspect_article(
     require_username(&user)?;
     let article = {
         let conn = st.conn();
-        db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
     };
     if !can_edit(&user, &article) {
         return Err(AppError::forbidden("hanya penulis atau admin"));
@@ -1065,10 +1124,17 @@ struct SettingsReq {
     ai: Option<AiReq>,
 }
 
-async fn admin_get_settings(State(st): State<SharedState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+async fn admin_get_settings(
+    State(st): State<SharedState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
     let _admin = require_admin(&st, &headers)?;
     let conn = st.conn();
-    Ok(Json(settings::admin_json(&conn, &st.cfg.master_key, &st.cfg)))
+    Ok(Json(settings::admin_json(
+        &conn,
+        &st.cfg.master_key,
+        &st.cfg,
+    )))
 }
 
 async fn admin_put_settings(
@@ -1095,7 +1161,8 @@ async fn admin_put_settings(
                 secret_key: storj.secret_key,
                 public_base: storj.public_base,
             };
-            settings::save_storj(&conn, &st.cfg.master_key, &storj_form, now).map_err(AppError::bad)?;
+            settings::save_storj(&conn, &st.cfg.master_key, &storj_form, now)
+                .map_err(AppError::bad)?;
         }
         if let Some(ai_req) = req.ai {
             let ai_form = settings::AiForm {
@@ -1107,7 +1174,11 @@ async fn admin_put_settings(
         }
     }
     let conn = st.conn();
-    Ok(Json(settings::admin_json(&conn, &st.cfg.master_key, &st.cfg)))
+    Ok(Json(settings::admin_json(
+        &conn,
+        &st.cfg.master_key,
+        &st.cfg,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1117,12 +1188,19 @@ struct TestTargetReq {
 
 /// Unggah ulang seluruh arsip lokal (semua blok + berkas CAR + heads/latest.json) ke Storj.
 /// Dipakai saat Storj baru diaktifkan, atau untuk memastikan cadangan lengkap.
-async fn admin_sync_storj(State(st): State<SharedState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+async fn admin_sync_storj(
+    State(st): State<SharedState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
     let _admin = require_admin(&st, &headers)?;
     let (rt, index_head, published_count) = {
         let conn = st.conn();
         let rt = settings::load(&conn, &st.cfg.master_key, &st.cfg);
-        (rt, db::latest_index_head(&conn)?, db::published_heads(&conn)?.len())
+        (
+            rt,
+            db::latest_index_head(&conn)?,
+            db::published_heads(&conn)?.len(),
+        )
     };
     let Some(storj) = rt.storj else {
         return Err(AppError::bad(
@@ -1142,7 +1220,12 @@ async fn admin_sync_storj(State(st): State<SharedState>, headers: HeaderMap) -> 
             break;
         }
         match storj
-            .put(&st.http, &format!("blocks/{cid}"), bytes.clone(), "application/vnd.ipld.dag-cbor")
+            .put(
+                &st.http,
+                &format!("blocks/{cid}"),
+                bytes.clone(),
+                "application/vnd.ipld.dag-cbor",
+            )
             .await
         {
             Ok(()) => uploaded += 1,
@@ -1163,7 +1246,12 @@ async fn admin_sync_storj(State(st): State<SharedState>, headers: HeaderMap) -> 
             };
             match std::fs::read(&path) {
                 Ok(bytes) => match storj
-                    .put(&st.http, &format!("car/{name}"), bytes, "application/vnd.ipld.car")
+                    .put(
+                        &st.http,
+                        &format!("car/{name}"),
+                        bytes,
+                        "application/vnd.ipld.car",
+                    )
                     .await
                 {
                     Ok(()) => cars += 1,
@@ -1186,7 +1274,12 @@ async fn admin_sync_storj(State(st): State<SharedState>, headers: HeaderMap) -> 
             "note": "sinkronisasi penuh dari node lokal",
         });
         match storj
-            .put(&st.http, "heads/latest.json", latest.to_string().into_bytes(), "application/json")
+            .put(
+                &st.http,
+                "heads/latest.json",
+                latest.to_string().into_bytes(),
+                "application/json",
+            )
             .await
         {
             Ok(()) => head_uploaded = true,
@@ -1239,7 +1332,9 @@ async fn admin_test_settings(
             }))),
         },
         "storj" => match &rt.storj {
-            None => Ok(Json(json!({ "ok": false, "detail": "Storj belum diatur / dimatikan" }))),
+            None => Ok(Json(
+                json!({ "ok": false, "detail": "Storj belum diatur / dimatikan" }),
+            )),
             Some(storj) => match storj.head_bucket(&st.http).await {
                 Ok(detail) => Ok(Json(json!({ "ok": true, "detail": detail }))),
                 Err(e) => Ok(Json(json!({ "ok": false, "detail": e }))),
@@ -1289,7 +1384,8 @@ async fn archive_article(
     require_username(&user)?;
     let article = {
         let conn = st.conn();
-        db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
     };
     if !can_edit(&user, &article) {
         return Err(AppError::forbidden("hanya penulis atau admin"));
@@ -1299,7 +1395,9 @@ async fn archive_article(
         db::set_article_status(&conn, &slug, "archived", None)?;
     }
     let (index_cid, _, _) = publish::rebuild_index(&st, None).map_err(AppError::internal)?;
-    Ok(Json(json!({ "ok": true, "status": "archived", "index_cid": index_cid.to_string() })))
+    Ok(Json(
+        json!({ "ok": true, "status": "archived", "index_cid": index_cid.to_string() }),
+    ))
 }
 
 async fn delete_article(
@@ -1310,14 +1408,17 @@ async fn delete_article(
     let _admin = require_admin(&st, &headers)?;
     {
         let conn = st.conn();
-        let article = db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+        let article = db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
         let _ = article;
         // Penghapusan bersifat lunak: konten sudah tersebar di DAG publik dan tidak bisa ditarik,
         // jadi yang dilakukan adalah menariknya dari indeks.
         db::set_article_status(&conn, &slug, "archived", None)?;
     }
     let (index_cid, _, _) = publish::rebuild_index(&st, None).map_err(AppError::internal)?;
-    Ok(Json(json!({ "ok": true, "status": "archived", "index_cid": index_cid.to_string() })))
+    Ok(Json(
+        json!({ "ok": true, "status": "archived", "index_cid": index_cid.to_string() }),
+    ))
 }
 
 async fn article_history(
@@ -1328,7 +1429,8 @@ async fn article_history(
     let viewer = session_user(&st, &headers);
     let (article, revisions) = {
         let conn = st.conn();
-        let article = db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+        let article = db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
         if article.status != "published" {
             let Some(user) = viewer.as_ref() else {
                 return Err(AppError::not_found("berita tidak ditemukan"));
@@ -1376,14 +1478,16 @@ async fn get_revision(
     let viewer = session_user(&st, &headers);
     let revision = {
         let conn = st.conn();
-        db::get_revision(&conn, &cid_str)?.ok_or_else(|| AppError::not_found("revisi tidak ditemukan"))?
+        db::get_revision(&conn, &cid_str)?
+            .ok_or_else(|| AppError::not_found("revisi tidak ditemukan"))?
     };
     if revision.slug != slug {
         return Err(AppError::not_found("revisi bukan milik berita ini"));
     }
     {
         let conn = st.conn();
-        let article = db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+        let article = db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
         if article.status != "published" {
             let Some(user) = viewer.as_ref() else {
                 return Err(AppError::not_found("berita tidak ditemukan"));
@@ -1412,7 +1516,8 @@ async fn article_car(
     let viewer = session_user(&st, &headers);
     let article = {
         let conn = st.conn();
-        db::get_article(&conn, &slug)?.ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
     };
     if article.status != "published" {
         let Some(user) = viewer.as_ref() else {
@@ -1446,7 +1551,10 @@ async fn article_car(
 // Verifikasi publik & blok
 // ---------------------------------------------------------------------------
 
-async fn verify_cid(State(st): State<SharedState>, Path(cid_str): Path<String>) -> ApiResult<Json<Value>> {
+async fn verify_cid(
+    State(st): State<SharedState>,
+    Path(cid_str): Path<String>,
+) -> ApiResult<Json<Value>> {
     let cid = cbor::parse_cid(&cid_str).map_err(AppError::bad)?;
     if !st.store.has(&cid) {
         return Err(AppError::not_found(
@@ -1495,7 +1603,11 @@ async fn dag_graph(
         let graph = crate::graph::build_index_graph(
             &StoreSource(&st.store),
             &[root],
-            if section.is_some() { Some(&allow) } else { None },
+            if section.is_some() {
+                Some(&allow)
+            } else {
+                None
+            },
         );
         return Ok(Json(serde_json::to_value(&graph)?));
     }
@@ -1603,7 +1715,6 @@ async fn dag_authors(
     Ok(Json(serde_json::to_value(&graph)?))
 }
 
-
 /// Gateway IPFS lokal: `/ipfs/{cid}` menampilkan blok sebagai DAG-JSON rapi (bisa dibaca di browser),
 /// `?format=raw` mengembalikan byte dag-cbor apa adanya.
 async fn ipfs_get(
@@ -1623,7 +1734,10 @@ async fn ipfs_get(
             header::CONTENT_TYPE,
             HeaderValue::from_static("application/vnd.ipld.dag-cbor"),
         );
-        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+        resp.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
         return Ok(resp);
     }
 
@@ -1634,11 +1748,17 @@ async fn ipfs_get(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json; charset=utf-8"),
     );
-    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
     Ok(resp)
 }
 
-async fn get_block(State(st): State<SharedState>, Path(cid_str): Path<String>) -> ApiResult<Response> {
+async fn get_block(
+    State(st): State<SharedState>,
+    Path(cid_str): Path<String>,
+) -> ApiResult<Response> {
     let cid = cbor::parse_cid(&cid_str).map_err(AppError::bad)?;
     let bytes = st
         .store
@@ -1651,7 +1771,10 @@ async fn get_block(State(st): State<SharedState>, Path(cid_str): Path<String>) -
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/vnd.ipld.dag-cbor"),
     );
-    headers_mut.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    headers_mut.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
     if let Ok(v) = HeaderValue::from_str(&format!("\"{cid}\"")) {
         headers_mut.insert(header::ETAG, v);
     }
@@ -1684,11 +1807,14 @@ async fn admin_update_user(
 ) -> ApiResult<Json<Value>> {
     let admin = require_admin(&st, &headers)?;
     if id == admin.id && (req.role.is_some() || req.status.is_some()) {
-        return Err(AppError::bad("tidak bisa mengubah peran/status akun sendiri"));
+        return Err(AppError::bad(
+            "tidak bisa mengubah peran/status akun sendiri",
+        ));
     }
     let (user, role, status) = {
         let conn = st.conn();
-        let user = db::find_user_by_id(&conn, id)?.ok_or_else(|| AppError::not_found("pengguna tidak ditemukan"))?;
+        let user = db::find_user_by_id(&conn, id)?
+            .ok_or_else(|| AppError::not_found("pengguna tidak ditemukan"))?;
         let role = req.role.unwrap_or_else(|| user.role.clone());
         let status = req.status.unwrap_or_else(|| user.status.clone());
         if !matches!(role.as_str(), "admin" | "editor" | "user") {
@@ -1700,9 +1826,10 @@ async fn admin_update_user(
         db::update_user_moderation(&conn, id, &role, &status)?;
         (user, role, status)
     };
-    Ok(Json(json!({ "ok": true, "user": { "id": id, "handle": user.handle, "role": role, "status": status } })))
+    Ok(Json(
+        json!({ "ok": true, "user": { "id": id, "handle": user.handle, "role": role, "status": status } }),
+    ))
 }
-
 
 // ---------------------------------------------------------------------------
 // Halaman HTML
@@ -1768,5 +1895,7 @@ async fn not_found() -> Response {
 /// Berguna untuk tes integrasi: memeriksa apakah blok adalah artikel valid.
 #[allow(dead_code)]
 pub fn is_article(cid: &ipld_core::cid::Cid, bytes: &[u8]) -> bool {
-    content::read_article(cid, bytes).map(|d| d.sig_ok).unwrap_or(false)
+    content::read_article(cid, bytes)
+        .map(|d| d.sig_ok)
+        .unwrap_or(false)
 }

@@ -78,7 +78,11 @@ fn fmt_utc(ts: i64) -> String {
     let days = ts.div_euclid(86_400);
     let rem = ts.rem_euclid(86_400);
     let (_, m, d) = civil_from_days(days);
-    format!("{d:02}/{m:02} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
+    format!(
+        "{d:02}/{m:02} {:02}:{:02} UTC",
+        rem / 3600,
+        (rem % 3600) / 60
+    )
 }
 
 /// Bangun `DagNode` + daftar tautan berlabel dari byte blok.
@@ -367,7 +371,11 @@ pub fn build_index_graph<S: BlockSource>(
                     from: key.clone(),
                     to: to_key.clone(),
                     label: label.clone(),
-                    kind: if label == "prev" { "prev".into() } else { "link".into() },
+                    kind: if label == "prev" {
+                        "prev".into()
+                    } else {
+                        "link".into()
+                    },
                 });
                 if !seen.contains(&to_key) {
                     articles.push_back(*to);
@@ -406,7 +414,11 @@ pub fn build_index_graph<S: BlockSource>(
                 from: key.clone(),
                 to: to_key.clone(),
                 label: label.clone(),
-                kind: if label == "prev" { "prev".into() } else { "link".into() },
+                kind: if label == "prev" {
+                    "prev".into()
+                } else {
+                    "link".into()
+                },
             });
             if !seen.contains(&to_key) {
                 articles.push_back(*to);
@@ -434,7 +446,10 @@ pub struct AuthorSeed {
 /// Dipakai untuk memantau banyak akun sekaligus (mis. dalam satu rubrik).
 pub fn build_author_graph<S: BlockSource>(src: &S, authors: &[AuthorSeed]) -> DagGraph {
     let mut graph = DagGraph {
-        root: authors.first().map(|a| a.code.to_string()).unwrap_or_default(),
+        root: authors
+            .first()
+            .map(|a| a.code.to_string())
+            .unwrap_or_default(),
         kind: "author".into(),
         nodes: Vec::new(),
         edges: Vec::new(),
@@ -580,8 +595,10 @@ mod tests {
             body: vec![serde_json::json!({"k":"p","x":"isi"})],
         };
 
-        let (c_ai, b_ai) = build_article(&make("berita-ai", "AI"), &author, 1, 100, None, &sk).unwrap();
-        let (c_um, b_um) = build_article(&make("berita-umum", "Umum"), &author, 1, 110, None, &sk).unwrap();
+        let (c_ai, b_ai) =
+            build_article(&make("berita-ai", "AI"), &author, 1, 100, None, &sk).unwrap();
+        let (c_um, b_um) =
+            build_article(&make("berita-umum", "Umum"), &author, 1, 110, None, &sk).unwrap();
 
         let mut mem = MemorySource::default();
         mem.insert(&c_ai, b_ai);
@@ -605,13 +622,22 @@ mod tests {
         assert_eq!(g.root, i2.to_string());
         assert_eq!(g.nodes.iter().filter(|n| n.kind == "index").count(), 2);
         assert_eq!(g.nodes.iter().filter(|n| n.kind == "article").count(), 1);
-        assert_eq!(g.nodes.iter().find(|n| n.kind == "index").unwrap().label, "indeks · 1 berita");
+        assert_eq!(
+            g.nodes.iter().find(|n| n.kind == "index").unwrap().label,
+            "indeks · 1 berita"
+        );
         assert_eq!(g.edges.iter().filter(|e| e.kind == "index-prev").count(), 1);
         assert!(g.edges.iter().all(|e| !e.label.contains("berita-umum")));
 
         // tanpa filter: semua artikel dari kedua versi ikut (Umum + AI)
         let g_all = build_index_graph(&mem, &[i2, i1], None);
-        assert_eq!(g_all.nodes.iter().filter(|n| n.kind == "article").count(), 2);
-        assert_eq!(g_all.edges.iter().filter(|e| e.kind == "articles").count(), 3);
+        assert_eq!(
+            g_all.nodes.iter().filter(|n| n.kind == "article").count(),
+            2
+        );
+        assert_eq!(
+            g_all.edges.iter().filter(|e| e.kind == "articles").count(),
+            3
+        );
     }
 }

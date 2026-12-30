@@ -25,6 +25,6 @@ pub mod ipfs_node;
 pub mod publish;
 pub mod settings;
 pub mod state;
-pub mod storj;
 pub mod store;
+pub mod storj;
 pub mod verify;

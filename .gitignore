@@ -7,3 +7,5 @@ data-*/
 *.db-wal
 graphify-out
 .DS_Store
+
+.netlify

@@ -154,9 +154,7 @@ async fn run(target: &str, gateway: Option<String>) -> Report {
                 signature: None,
                 chain: vec![],
                 article: None,
-                errors: vec![format!(
-                    "target bukan berkas .car maupun CID: {e}"
-                )],
+                errors: vec![format!("target bukan berkas .car maupun CID: {e}")],
             }
         }
     };
@@ -243,7 +241,10 @@ fn print_human(rep: &Report) {
         println!("  fingerprint: {}", sig.fingerprint);
         println!("  publik    : {}", sig.pubkey);
         println!("  payload   : sha256:{}", sig.signed_payload_sha256);
-        println!("  status    : {}", if sig.ok { "cocok" } else { "tidak cocok" });
+        println!(
+            "  status    : {}",
+            if sig.ok { "cocok" } else { "tidak cocok" }
+        );
     }
 
     if !rep.chain.is_empty() {

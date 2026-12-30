@@ -121,7 +121,11 @@ mod tests {
         let node_b = cbor::map(vec![("t", cbor::s("uji")), ("prev", Ipld::Link(cid_a))]);
         let (cid_b, bytes_b) = cbor::put(&node_b).unwrap();
 
-        let car = write(&[cid_b], &[(cid_a, bytes_a.clone()), (cid_b, bytes_b.clone())]).unwrap();
+        let car = write(
+            &[cid_b],
+            &[(cid_a, bytes_a.clone()), (cid_b, bytes_b.clone())],
+        )
+        .unwrap();
         let (roots, blocks) = read(&car).unwrap();
         assert_eq!(roots, vec![cid_b]);
         assert_eq!(blocks.len(), 2);

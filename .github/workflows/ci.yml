@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    name: Rust test & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        run: cargo test --release --locked
+      - name: cargo build
+        run: cargo build --release --locked
+
+  js:
+    name: Cek sintaks JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: node --check semua modul
+        run: |
+          set -e
+          for f in web/assets/js/*.js web/assets/js/*/*.js; do
+            [ -f "$f" ] || continue
+            cp "$f" /tmp/check.mjs
+            node --check /tmp/check.mjs
+            echo "ok  $f"
+          done

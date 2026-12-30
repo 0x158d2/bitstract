@@ -47,9 +47,12 @@ impl BlockStore {
     pub fn put_verified(&self, cid: &Cid, bytes: &[u8]) -> Result<(), String> {
         let actual = cbor::cid_of_bytes(bytes)?;
         if actual != *cid {
-            return Err(format!("CID tidak cocok: diharapkan {cid}, dihitung {actual}"));
+            return Err(format!(
+                "CID tidak cocok: diharapkan {cid}, dihitung {actual}"
+            ));
         }
-        self.put(cid, bytes).map_err(|e| format!("gagal menulis blok: {e}"))
+        self.put(cid, bytes)
+            .map_err(|e| format!("gagal menulis blok: {e}"))
     }
 
     pub fn get(&self, cid: &Cid) -> io::Result<Option<Vec<u8>>> {
@@ -77,7 +80,10 @@ impl BlockStore {
             if !seen.insert(cid.to_string()) {
                 continue;
             }
-            let Some(bytes) = self.get(&cid).map_err(|e| format!("baca blok gagal: {e}"))? else {
+            let Some(bytes) = self
+                .get(&cid)
+                .map_err(|e| format!("baca blok gagal: {e}"))?
+            else {
                 missing.push(cid);
                 continue;
             };

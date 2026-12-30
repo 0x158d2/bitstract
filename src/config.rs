@@ -17,10 +17,6 @@ pub struct Config {
     pub db_path: String,
     pub master_key: [u8; 32],
     pub session_days: i64,
-    pub admin_handle: Option<String>,
-    pub admin_name: String,
-    pub admin_email: Option<String>,
-    pub admin_password: Option<String>,
     pub storj: Option<S3Config>,
     pub storj_public_base: Option<String>,
     pub ipfs_api: Option<String>,
@@ -63,21 +59,26 @@ fn load_or_create_master(data_dir: &PathBuf) -> Result<[u8; 32]> {
 
 impl Config {
     pub fn from_env() -> Result<Self> {
-        let data_dir = PathBuf::from(env_nonempty("BITSTRACT_DATA_DIR").unwrap_or_else(|| "./data".into()));
+        let data_dir =
+            PathBuf::from(env_nonempty("BITSTRACT_DATA_DIR").unwrap_or_else(|| "./data".into()));
         fs::create_dir_all(&data_dir).ok();
-        let web_dir = PathBuf::from(env_nonempty("BITSTRACT_WEB_DIR").unwrap_or_else(|| "./web".into()));
+        let web_dir =
+            PathBuf::from(env_nonempty("BITSTRACT_WEB_DIR").unwrap_or_else(|| "./web".into()));
         let master_key = load_or_create_master(&data_dir)?;
         let db_path = data_dir.join("bitstract.db").to_string_lossy().to_string();
 
         let storj = S3Config::from_env();
         // IPFS adalah bagian dari cara kerja BitStract: alamat default selalu ada,
         // dan node Kubo lokal dijalankan otomatis bila belum hidup.
-        let ipfs_api = Some(
-            env_nonempty("IPFS_API").unwrap_or_else(|| "http://127.0.0.1:5001".to_string()),
-        );
+        let ipfs_api =
+            Some(env_nonempty("IPFS_API").unwrap_or_else(|| "http://127.0.0.1:5001".to_string()));
 
         Ok(Self {
-            bind: env_nonempty("BITSTRACT_BIND").unwrap_or_else(|| "127.0.0.1:8787".into()),
+            bind: env_nonempty("BITSTRACT_BIND").unwrap_or_else(|| match env_nonempty("PORT") {
+                // Platform hosting (Render/Railway/Fly/Heroku-style) memberi port lewat PORT.
+                Some(port) => format!("0.0.0.0:{port}"),
+                None => "127.0.0.1:8787".into(),
+            }),
             site_name: env_nonempty("SITE_NAME").unwrap_or_else(|| "BitStract".into()),
             data_dir,
             web_dir,
@@ -86,14 +87,11 @@ impl Config {
             session_days: env_nonempty("BITSTRACT_SESSION_DAYS")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(14),
-            admin_handle: env_nonempty("BITSTRACT_ADMIN_HANDLE"),
-            admin_name: env_nonempty("BITSTRACT_ADMIN_NAME").unwrap_or_else(|| "Redaksi".into()),
-            admin_email: env_nonempty("BITSTRACT_ADMIN_EMAIL"),
-            admin_password: env_nonempty("BITSTRACT_ADMIN_PASSWORD"),
             storj,
             storj_public_base: env_nonempty("STORJ_PUBLIC_BASE"),
             ipfs_api,
-            ipfs_gateway: env_nonempty("IPFS_GATEWAY").unwrap_or_else(|| "https://dweb.link".into()),
+            ipfs_gateway: env_nonempty("IPFS_GATEWAY")
+                .unwrap_or_else(|| "https://dweb.link".into()),
         })
     }
 

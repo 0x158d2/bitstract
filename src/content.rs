@@ -257,17 +257,30 @@ pub fn build_article(
         ("slug", cbor::s(&input.slug)),
         ("title", cbor::s(input.title.trim())),
         ("dek", cbor::s(input.dek.trim())),
-        ("section", cbor::s(normalize_section(&input.section).unwrap_or("Umum"))),
-        ("lang", cbor::s(if input.lang.trim().is_empty() { "id" } else { input.lang.trim() })),
+        (
+            "section",
+            cbor::s(normalize_section(&input.section).unwrap_or("Umum")),
+        ),
+        (
+            "lang",
+            cbor::s(if input.lang.trim().is_empty() {
+                "id"
+            } else {
+                input.lang.trim()
+            }),
+        ),
         ("tags", tags),
         ("body", body),
         ("author", author.to_ipld()),
         ("rev", cbor::n(rev as i128)),
         ("created", cbor::n(created as i128)),
-        ("prev", match prev {
-            Some(c) => Ipld::Link(c),
-            None => Ipld::Null,
-        }),
+        (
+            "prev",
+            match prev {
+                Some(c) => Ipld::Link(c),
+                None => Ipld::Null,
+            },
+        ),
     ];
 
     let unsigned = cbor::map(pairs.clone());
@@ -337,7 +350,9 @@ pub fn read_article(cid: &Cid, bytes: &[u8]) -> Result<ArticleDoc, String> {
             .to_string(),
         lang: cbor::get_str(&node, "lang").unwrap_or("id").to_string(),
         tags,
-        body: cbor::get(&node, "body").map(cbor::ipld_to_json).unwrap_or(Value::Array(vec![])),
+        body: cbor::get(&node, "body")
+            .map(cbor::ipld_to_json)
+            .unwrap_or(Value::Array(vec![])),
         author: AuthorJson {
             handle: author.handle.clone(),
             name: author.name.clone(),
@@ -356,7 +371,10 @@ pub fn read_article(cid: &Cid, bytes: &[u8]) -> Result<ArticleDoc, String> {
 // --- node indeks ------------------------------------------------------------
 
 /// Bangun node indeks dari daftar slug -> article head.
-pub fn build_index(entries: &BTreeMap<String, Cid>, updated: i64) -> Result<(Cid, Vec<u8>), String> {
+pub fn build_index(
+    entries: &BTreeMap<String, Cid>,
+    updated: i64,
+) -> Result<(Cid, Vec<u8>), String> {
     let mut articles = BTreeMap::new();
     for (slug, cid) in entries {
         articles.insert(slug.clone(), Ipld::Link(*cid));
@@ -411,16 +429,14 @@ mod tests {
             name: "Penulis Uji".into(),
             pubkey: pk.to_vec(),
         };
-        let (cid, bytes) = build_article(&sample_input(), &author, 1, 1_700_000_000, None, &sk).unwrap();
+        let (cid, bytes) =
+            build_article(&sample_input(), &author, 1, 1_700_000_000, None, &sk).unwrap();
         let doc = read_article(&cid, &bytes).unwrap();
         assert!(doc.sig_ok);
         assert_eq!(doc.title, "Uji Coba Berita");
 
         // Ubah satu byte isi -> CID berubah & tanda tangan gagal.
-        let tampered = cbor::map(vec![
-            ("t", cbor::s(T_ARTICLE)),
-            ("x", cbor::s("diubah")),
-        ]);
+        let tampered = cbor::map(vec![("t", cbor::s(T_ARTICLE)), ("x", cbor::s("diubah"))]);
         assert!(verify_article_node(&tampered).is_err());
     }
 
@@ -432,10 +448,12 @@ mod tests {
             name: "Penulis Uji".into(),
             pubkey: pk.to_vec(),
         };
-        let (cid1, _) = build_article(&sample_input(), &author, 1, 1_700_000_000, None, &sk).unwrap();
+        let (cid1, _) =
+            build_article(&sample_input(), &author, 1, 1_700_000_000, None, &sk).unwrap();
         let mut second = sample_input();
         second.title = "Uji Coba Berita (revisi)".into();
-        let (cid2, bytes2) = build_article(&second, &author, 2, 1_700_000_100, Some(cid1), &sk).unwrap();
+        let (cid2, bytes2) =
+            build_article(&second, &author, 2, 1_700_000_100, Some(cid1), &sk).unwrap();
         let doc2 = read_article(&cid2, &bytes2).unwrap();
         assert_eq!(doc2.prev.as_deref(), Some(cid1.to_string().as_str()));
         assert_ne!(cid1, cid2);

@@ -31,7 +31,8 @@ impl S3Config {
         let secret_key = get("STORJ_SECRET_KEY")?;
         let bucket = get("STORJ_BUCKET").unwrap_or_else(|| "bitstract".into());
         Some(Self {
-            endpoint: get("STORJ_ENDPOINT").unwrap_or_else(|| "https://gateway.storjshare.io".into()),
+            endpoint: get("STORJ_ENDPOINT")
+                .unwrap_or_else(|| "https://gateway.storjshare.io".into()),
             region: get("STORJ_REGION").unwrap_or_else(|| "us-east-1".into()),
             bucket,
             access_key,
@@ -83,7 +84,10 @@ impl S3Config {
             hex::encode(sha256(canonical_request.as_bytes()))
         );
 
-        let k_date = hmac(("AWS4".to_string() + &self.secret_key).as_bytes(), datestamp.as_bytes());
+        let k_date = hmac(
+            ("AWS4".to_string() + &self.secret_key).as_bytes(),
+            datestamp.as_bytes(),
+        );
         let k_region = hmac(&k_date, self.region.as_bytes());
         let k_service = hmac(&k_region, b"s3");
         let k_signing = hmac(&k_service, b"aws4_request");
@@ -141,7 +145,11 @@ impl S3Config {
         let auth = self.authorization("HEAD", &canonical_uri, &payload_hash, &datestamp, &amzdate);
 
         let resp = client
-            .head(format!("{}/{}", self.endpoint.trim_end_matches('/'), self.bucket))
+            .head(format!(
+                "{}/{}",
+                self.endpoint.trim_end_matches('/'),
+                self.bucket
+            ))
             .header("x-amz-date", amzdate)
             .header("x-amz-content-sha256", payload_hash)
             .header("authorization", auth)
@@ -153,7 +161,10 @@ impl S3Config {
         match resp.status().as_u16() {
             200 | 204 => Ok(format!("bucket '{}' dapat diakses", self.bucket)),
             403 => Err("kredensial ditolak (HTTP 403): periksa access key / secret key".into()),
-            404 => Err(format!("bucket '{}' tidak ditemukan (HTTP 404)", self.bucket)),
+            404 => Err(format!(
+                "bucket '{}' tidak ditemukan (HTTP 404)",
+                self.bucket
+            )),
             other => Err(format!("Storj membalas HTTP {other}")),
         }
     }
@@ -178,7 +189,8 @@ fn uri_encode_path(path: &str) -> String {
             out.push('/');
         }
         for byte in segment.bytes() {
-            let unreserved = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~');
+            let unreserved =
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~');
             if unreserved {
                 out.push(byte as char);
             } else {
@@ -242,7 +254,13 @@ mod tests {
             access_key: "AK".into(),
             secret_key: "SK".into(),
         };
-        let auth = cfg.authorization("PUT", "/bitstract/blocks/tes", &"0".repeat(64), "20260101", "20260101T000000Z");
+        let auth = cfg.authorization(
+            "PUT",
+            "/bitstract/blocks/tes",
+            &"0".repeat(64),
+            "20260101",
+            "20260101T000000Z",
+        );
         assert!(auth.starts_with("AWS4-HMAC-SHA256 Credential=AK/"));
         assert!(auth.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"));
     }

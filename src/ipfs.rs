@@ -34,7 +34,11 @@ pub async fn ping(client: &reqwest::Client, api: &str) -> Result<String, String>
 
 /// Kirim satu blok DAG-CBOR ke Kubo lewat `dag/put` lalu pin.
 /// Mengembalikan CID versi Kubo (harus sama dengan CID lokal kalau blok kanonik).
-pub async fn dag_put(client: &reqwest::Client, api: &str, bytes: Vec<u8>) -> Result<String, String> {
+pub async fn dag_put(
+    client: &reqwest::Client,
+    api: &str,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
     let url = format!(
         "{}/api/v0/dag/put?input-codec=dag-cbor&store-codec=dag-cbor&pin=true",
         api.trim_end_matches('/')
@@ -98,11 +102,7 @@ pub async fn fetch_block(
     gateway: &str,
     cid: &Cid,
 ) -> Result<Vec<u8>, String> {
-    let url = format!(
-        "{}/ipfs/{}?format=raw",
-        gateway.trim_end_matches('/'),
-        cid
-    );
+    let url = format!("{}/ipfs/{}?format=raw", gateway.trim_end_matches('/'), cid);
     let resp = client
         .get(&url)
         .header("accept", "application/vnd.ipld.raw")

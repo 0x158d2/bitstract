@@ -90,10 +90,19 @@ impl Manager {
         }
 
         // AutoTLS butuh jaringan khusus; dimatikan supaya daemon ringan & cepat siap.
-        let _ = run(&bin, &["config", "--json", "AutoTLS.Enabled", "false"], &repo);
         let _ = run(
             &bin,
-            &["config", "--json", "Addresses.API", "/ip4/127.0.0.1/tcp/5001"],
+            &["config", "--json", "AutoTLS.Enabled", "false"],
+            &repo,
+        );
+        let _ = run(
+            &bin,
+            &[
+                "config",
+                "--json",
+                "Addresses.API",
+                "/ip4/127.0.0.1/tcp/5001",
+            ],
             &repo,
         );
 
@@ -105,7 +114,10 @@ impl Manager {
             }
             *slot = Some(child);
         }
-        tracing::info!("Kubo dijalankan ({}), menunggu RPC di {api}…", bin.display());
+        tracing::info!(
+            "Kubo dijalankan ({}), menunggu RPC di {api}…",
+            bin.display()
+        );
 
         for _ in 0..WAIT_ATTEMPTS {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -203,7 +215,10 @@ fn spawn_daemon(bin: &Path, ipfs_path: &Path) -> Result<Child, String> {
 
 /// Unduh Kubo resmi (GitHub Releases), verifikasi SHA-512, ekstrak ke `data/bin/`.
 async fn install_kubo(cfg: &Config, http: &reqwest::Client) -> Result<PathBuf, String> {
-    if std::env::var("IPFS_AUTO_INSTALL").map(|v| v == "0").unwrap_or(false) {
+    if std::env::var("IPFS_AUTO_INSTALL")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
         return Err("Kubo tidak ditemukan dan IPFS_AUTO_INSTALL=0".into());
     }
 
@@ -240,7 +255,12 @@ async fn install_kubo(cfg: &Config, http: &reqwest::Client) -> Result<PathBuf, S
     let base = format!("https://github.com/ipfs/kubo/releases/download/{tag}");
     let archive_url = format!("{base}/{asset}");
     let bytes = download(http, &archive_url, Duration::from_secs(600)).await?;
-    let checksum_bytes = download(http, &format!("{archive_url}.sha512"), Duration::from_secs(30)).await?;
+    let checksum_bytes = download(
+        http,
+        &format!("{archive_url}.sha512"),
+        Duration::from_secs(30),
+    )
+    .await?;
 
     let expected = String::from_utf8_lossy(&checksum_bytes)
         .split_whitespace()

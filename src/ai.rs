@@ -55,7 +55,12 @@ pub async fn check_consistency(
 ) -> Result<Verdict, String> {
     let mut ctx = String::new();
     for (i, (title, text)) in previous.iter().enumerate() {
-        ctx.push_str(&format!("[Artikel {}] {}\n{}\n\n", i + 1, title, truncate(text, 1200)));
+        ctx.push_str(&format!(
+            "[Artikel {}] {}\n{}\n\n",
+            i + 1,
+            title,
+            truncate(text, 1200)
+        ));
     }
 
     let system = "Kamu adalah pemeriksa konsistensi berita. Tugasmu membandingkan artikel baru seorang penulis dengan artikel-artikel yang pernah ia tulis sebelumnya. Tandai TIDAK KONSISTEN (consistent=false) hanya jika ada klaim, angka, fakta, atau sikap yang bertentangan secara nyata dengan artikel sebelumnya. Jawab HANYA satu objek JSON valid tanpa teks lain: {\"consistent\": true atau false, \"reason\": \"alasan singkat dalam bahasa Indonesia\"}.";
@@ -76,10 +81,7 @@ pub async fn check_consistency(
         ]
     });
 
-    let mut req = http
-        .post(&url)
-        .json(&body)
-        .timeout(Duration::from_secs(60));
+    let mut req = http.post(&url).json(&body).timeout(Duration::from_secs(60));
     if !cfg.api_key.trim().is_empty() {
         req = req.bearer_auth(cfg.api_key.trim());
     }
@@ -114,7 +116,8 @@ pub async fn check_consistency(
             content.chars().take(200).collect::<String>()
         ));
     };
-    let parsed: Value = serde_json::from_str(&content[s..=e]).map_err(|e| format!("JSON AI tidak valid: {e}"))?;
+    let parsed: Value =
+        serde_json::from_str(&content[s..=e]).map_err(|e| format!("JSON AI tidak valid: {e}"))?;
     let consistent = parsed
         .get("consistent")
         .and_then(|v| v.as_bool())

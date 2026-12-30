@@ -24,13 +24,13 @@ dag-cbor dan arsip **CAR v1** yang bisa diverifikasi siapa pun tanpa server ini.
                                                     │ HTTP JSON + cookie sesi
 ┌──────────────────────────────────────── Rust: bitstract ─────────────────────────────────┐
 │ api.rs        Router Axum, handler, sesi, otorisasi peran                                  │
-│ auth.rs       Argon2id password, token sesi, cookie HttpOnly                               │
+│ auth.rs       sesi cookie HttpOnly + token API, login Internet Identity (ICP SDK)          │
 │ content.rs    bangun/validasi node bs.article/1 & bs.index/1, tanda tangan Ed25519        │
 │ cbor.rs       DAG-CBOR kanonik (ipld-core + serde_ipld_dagcbor), CIDv1 sha256              │
 │ car.rs        CAR v1 writer/reader                                                         │
 │ store.rs      blockstore lokal  data/blocks/<2>/<cid>.blk  (tulis atomik)                  │
 │ verify.rs     mesin verifikasi: hash blok, tanda tangan, rantai prev, indeks, CAR          │
-│ publish.rs    orkestrasi: indeks → CAR → Storj (SigV4) → IPFS (dag/put + pin) → log        │
+│ publish.rs    orkestrasi: indeks → CAR → IPFS (dag/put + pin) → Storj opsional → log       │
 │ storj.rs      klien S3-compatible minimal, SigV4 ditulis manual (~150 baris)              │
 │ ipfs.rs       klien HTTP RPC Kubo + gateway publik                                         │
 │ db.rs         SQLite: users, sessions, articles (indeks), revisions, publish_log, index    │
@@ -134,7 +134,7 @@ rustup default stable
 
 ```bash
 cd BitStract
-cp .env.example .env        # lalu isi STORJ_* / IPFS_* bila ada
+cp .env.example .env        # opsional; nilai bawaan sudah jalan
 cargo build --release
 cargo run --release --bin bitstract
 # → http://127.0.0.1:8787
@@ -143,8 +143,9 @@ cargo run --release --bin bitstract
 Saat pertama kali jalan:
 
 - `data/master.key` dibuat otomatis (kunci enkripsi kunci privat penulis) — **cadangkan**.
-- Jika `BITSTRACT_ADMIN_*` diisi dan database kosong → admin dibuat otomatis (`/masuk`).
-- Jika variabel admin kosong → pengguna pertama yang mendaftar lewat `/daftar` menjadi admin.
+- Tidak ada akun bawaan: login/daftar lewat **Internet Identity** di `/masuk`
+  (`/daftar` dialihkan ke sana). Principal ICP pertama yang masuk otomatis menjadi **admin**,
+  akun berikutnya berperan `user` dan wajib memilih username di `/atur-username`.
 
 Tes & verifikasi CLI:
 
@@ -191,7 +192,7 @@ bertanda `tidak dipakai (opsional)`.
 | `BITSTRACT_WEB_DIR`       | `./web`                      | berkas HTML/CSS/JS |
 | `BITSTRACT_MASTER_KEY`    | (file `data/master.key`)     | hex 32 byte untuk enkripsi kunci privat |
 | `BITSTRACT_SESSION_DAYS`  | `14`                         | umur sesi |
-| `BITSTRACT_ADMIN_HANDLE/NAME/EMAIL/PASSWORD` | —          | admin bootstrap |
+| `PORT`                    | —                            | bila `BITSTRACT_BIND` kosong: bind ke `0.0.0.0:$PORT` (untuk hosting PaaS) |
 | `IPFS_API`                | `http://127.0.0.1:5001`     | alamat RPC Kubo (bisa diubah juga di UI Pengaturan) |
 | `IPFS_BIN`                | dicari otomatis             | path binari Kubo bila tidak ingin diunduh ke `data/bin/` |
 | `IPFS_AUTO_INSTALL`       | `1`                         | `0` = jangan unduh Kubo otomatis |
@@ -247,13 +248,13 @@ CID Kubo dibandingkan dengan CID lokal (mismatch = blok tidak kanonik), lalu `pi
 | POST | `/api/auth/username` | sesi | simpan username (3-24 `a-z0-9_-`, unik) + nama tampilan; wajib sebelum fitur tulis/terbit/token |
 | POST | `/api/auth/logout` | sesi | keluar |
 | GET | `/api/auth/me` | sesi | profil aktif |
-| GET | `/api/articles?section=&q=&penulis=&mine=&status=&limit=&offset=` | publik / sesi untuk `mine` | daftar |
+| GET | `/api/articles?section=&q=&penulis=&mine=&status=&limit=&offset=` | publik / sesi untuk `mine` | daftar (tiap item membawa `image` = URL gambar pertama bila ada) |
 | POST | `/api/articles` | sesi/Bearer | buat draf; `?publish=1` = langsung terbitkan, `&acknowledge=1` untuk konten sensitif |
 | GET/POST | `/api/tokens` | sesi/Bearer | daftar / buat token API akun (token tampil sekali) |
 | DELETE | `/api/tokens/{id}` | sesi/Bearer | cabut token API |
 | GET | `/api/articles/{slug}` | publik (draf: penulis/admin) | dokumen + riwayat + laporan verifikasi |
 | PUT | `/api/articles/{slug}` | penulis/admin | revisi baru (ditandatangani) |
-| POST | `/api/articles/{slug}/publish` | penulis/admin | gerbang pra-terbit → indeks + CAR + Storj + IPFS |
+| POST | `/api/articles/{slug}/publish` | penulis/admin | gerbang pra-terbit → indeks + CAR + IPFS (+ Storj bila diatur) |
 | POST | `/api/articles/{slug}/inspect` | penulis/admin | ringkasan unggahan + pemindaian pola sensitif |
 | POST | `/api/articles/{slug}/archive` | penulis/admin | tarik dari indeks |
 | DELETE | `/api/articles/{slug}` | admin | arsipkan (hapus lunak) |
@@ -266,11 +267,12 @@ CID Kubo dibandingkan dengan CID lokal (mismatch = blok tidak kanonik), lalu `pi
 | GET | `/api/dag/{cid}` | publik | graf Merkle DAG (simpul + sisi) dari CID; `/api/dag/index?section=AI` = graf indeks terbit terakhir |
 | POST | `/api/verify` | publik | badan request = isi berkas `.car` (maks 8 MB) |
 | GET | `/api/blocks/{cid}` | publik | blok dag-cbor mentah (immutable, ETag) |
+| GET | `/ipfs/{cid}` | publik | gateway IPFS lokal: DAG-JSON rapi; `?format=raw` = dag-cbor mentah |
 | GET | `/api/admin/users` | admin | daftar akun |
 | PUT | `/api/admin/users/{id}` | admin | ubah peran/status |
 | GET | `/api/admin/settings` | admin | setelan IPFS/Storj efektif (secret tidak pernah dikirim) |
 | PUT | `/api/admin/settings` | admin | simpan setelan IPFS/Storj (secret dienkripsi) |
-| POST | `/api/admin/settings/test` | admin | uji koneksi `{target:"ipfs"|"storj"|"email"}` (ping Kubo / HEAD bucket / kirim email uji ke email admin) |
+| POST | `/api/admin/settings/test` | admin | uji koneksi `{target:"ipfs"|"storj"}` (ping Kubo / HEAD bucket) |
 | POST | `/api/admin/sync/storj` | admin | unggah ulang semua blok + CAR + `heads/latest.json` ke Storj |
 
 Peran: `user` (tulis & terbitkan miliknya), `editor` (sama), `admin` (semua + kelola akun).
@@ -316,7 +318,7 @@ merah; warna mengikuti variabel CSS (mode terang/gelap).
 Graf muncul otomatis setelah verifikasi CID/CAR, dan tombol **Graf indeks terbit** menampilkan
 pohon indeks → semua kepala berita → rantai revisi masing-masing. Data berasal dari
 `GET /api/dag/{cid}` (`src/graph.rs`, batas 160 simpul) dan dirender oleh `web/assets/js/dag.js`.
-Halaman berita punya tautan **Graf DAG ↗** ke `/verifikasi?cid=<CID>`.
+Halaman berita punya tautan **Buka di halaman verifikasi** ke `/verifikasi?cid=<CID>` (grafiknya ikut tampil). Untuk add root artikel, simpul **akun penulis** disertakan di depan: `akun → versi 1 → versi 2 → …`.
 
 ---
 
@@ -374,7 +376,7 @@ API: `author.trust_score` di `/api/articles` & `/api/articles/{slug}`, `author_t
   gunakan penandatanganan di sisi klien (roadmap).
 - Session cookie `HttpOnly; SameSite=Lax`; mutasi API memakai JSON sehingga form lintas-situs
   tidak bisa memicu aksi. Belum ada rate limit / CSRF token eksplisit (tambahkan di depan proxy).
-- Password: Argon2id default (m=19456, t=2, p=1).
+- Login memakai Internet Identity (tanpa password/email/OTP). Server menerima principal dari browser; verifikasi rantai delegasi penuh butuh canister/replika (lihat 6d).
 - `STORJ_PUBLIC_BASE` & `IPFS_GATEWAY` hanya untuk tautan baca; verifikasi tidak bergantung
   pada keduanya (hash & tanda tangan selalu dicek).
 - `rusqlite` (bukan async): semua query dibungkus `Mutex<Connection>`, cukup untuk satu node redaksi.
@@ -391,8 +393,63 @@ API: `author.trust_score` di `/api/articles` & `/api/articles/{slug}`, `author_t
 - Anti-spam: rate limit, moderasi draf, verifikasi email.
 - `graphify` / peta kode otomatis untuk navigasi repo (lihat `docs/PETA-KODE.md` untuk peta manual).
 
-### Gateway IPFS lokal &amp; catatan NAT
+---
 
-- Setiap blok bisa dibuka lewat `GET /ipfs/{cid}` (tampilan DAG-JSON rapi) atau `/ipfs/{cid}?format=raw` (dag-cbor mentah).
-- Node Kubo lokal biasanya berada di belakang NAT sehingga gateway publik (ipfs.io / dweb.link) sering menjawab No providers found. Konten tetap terpin di node kamu, dan verifikasi publik berjalan lewat halaman Verifikasi, berkas .car, atau `/ipfs/{cid}`. Untuk cermin publik, jalankan node di server dengan port 4001 terbuka atau pakai pinning service.
+## 9. Hosting: GitHub + Netlify
 
+**Penting dipahami dulu:** BitStract adalah satu server **Rust** (Axum) dengan database
+**SQLite**, blockstore lokal, dan daemon **IPFS Kubo** — Netlify (hosting statis/serverless)
+**tidak bisa menjalankan backend ini**. Jadi arsitektur hosting yang disiapkan repo ini:
+
+```
+Browser
+  │
+  ▼
+Netlify  ──(folder web/: HTML + CSS + JS statis, rewrite rute halaman)
+  │  /api/*  dan  /ipfs/*  diproxy (netlify.toml)
+  ▼
+Backend Rust (VPS / Render / Railway / Fly / Koyeb) + volume data/ (SQLite, blocks, CAR, Kubo)
+```
+
+Karena proxy berjalan di sisi Netlify, cookie sesi tetap **same-origin** — login Internet
+Identity, verifikasi, dan unduhan `.car` bekerja tanpa ubah kode.
+
+### Langkah
+
+1. **Unggah ke GitHub**
+   ```bash
+   git remote add origin https://github.com/<akun>/<repo>.git
+   git push -u origin main
+   ```
+   Sudah termasuk: `LICENSE` (MIT), `.gitignore` (data/, .env, target/ tidak ikut), CI
+   `.github/workflows/ci.yml` (cargo test + cek sintaks JS).
+
+2. **Jalankan backend Rust** di VPS/PaaS pilihanmu (pakai `Dockerfile`, atau `cargo build --release`
+   + `./target/release/bitstract`). Cukup set beberapa env:
+   - `PORT` (PaaS mengisi otomatis → server bind `0.0.0.0:$PORT`) atau `BITSTRACT_BIND=0.0.0.0:8787`
+   - `BITSTRACT_DATA_DIR=/data` → **wajib volume persisten** (SQLite + blockstore + kunci master + node Kubo)
+   - opsional: `SITE_NAME`, `BITSTRACT_MASTER_KEY`
+   - Catat URL publik backend, mis. `https://bitstract-backend.onrender.com`.
+
+3. **Netlify** — import repo GitHub → Build command **kosong**, Publish directory `web`
+   (sudah tertulis di `netlify.toml`). Lalu ganti `GANTI-DENGAN-URL-BACKEND` di `netlify.toml`
+   dengan URL backend dari langkah 2. Selesai — Netlify menyajikan UI dan memproxy API.
+
+   Otomatis via GitHub Actions (opsional): isi secret repo `NETLIFY_AUTH_TOKEN` dan
+   `NETLIFY_SITE_ID` → workflow `.github/workflows/deploy-netlify.yml` mengunggah folder `web`
+   setiap push ke `main`.
+
+### Alternatif: satu server tanpa Netlify
+
+Kalau tidak butuh CDN Netlify, server Rust sudah melayani halaman + API + aset sekaligus:
+arahkan domain ke port 8787 (di belakang reverse proxy Nginx/Caddy untuk HTTPS). Ini paling
+sederhana dan semua fitur (IPFS, verifikasi, `/ipfs/{cid}`) langsung aktif.
+
+### Catatan gateway IPFS lokal & NAT
+
+- Setiap blok bisa dibuka lewat `GET /ipfs/{cid}` (tampilan DAG-JSON rapi) atau
+  `/ipfs/{cid}?format=raw` (dag-cbor mentah).
+- Node Kubo lokal umumnya berada di belakang NAT sehingga gateway publik (ipfs.io / dweb.link)
+  sering menjawab `No providers found`. Konten tetap terpin di node kamu, dan verifikasi publik
+  berjalan lewat halaman Verifikasi, berkas `.car`, atau `/ipfs/{cid}`. Untuk cermin publik,
+  jalankan node di server dengan port 4001 terbuka atau pakai pinning service.

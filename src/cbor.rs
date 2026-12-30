@@ -140,7 +140,9 @@ pub fn ipld_to_json(v: &Ipld) -> Value {
         Ipld::Null => Value::Null,
         Ipld::Bool(b) => Value::Bool(*b),
         Ipld::Integer(i) => int_to_json(*i),
-        Ipld::Float(f) => Number::from_f64(*f).map(Value::Number).unwrap_or(Value::Null),
+        Ipld::Float(f) => Number::from_f64(*f)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
         Ipld::String(x) => Value::String(x.clone()),
         Ipld::Bytes(b) => {
             let mut m = JMap::new();

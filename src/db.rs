@@ -20,11 +20,26 @@ pub fn open(path: &str) -> anyhow::Result<Connection> {
 pub fn migrate(conn: &Connection) -> anyhow::Result<()> {
     conn.execute_batch(SCHEMA)?;
     // Kolom baru untuk database lama: akun yang sudah ada dianggap terverifikasi.
-    ensure_column(conn, "users", "email_verified", "email_verified INTEGER NOT NULL DEFAULT 1")?;
+    ensure_column(
+        conn,
+        "users",
+        "email_verified",
+        "email_verified INTEGER NOT NULL DEFAULT 1",
+    )?;
     ensure_column(conn, "users", "google_sub", "google_sub TEXT")?;
     ensure_column(conn, "users", "icp_principal", "icp_principal TEXT")?;
-    ensure_column(conn, "users", "username_set", "username_set INTEGER NOT NULL DEFAULT 1")?;
-    ensure_column(conn, "users", "trust_score", "trust_score INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(
+        conn,
+        "users",
+        "username_set",
+        "username_set INTEGER NOT NULL DEFAULT 1",
+    )?;
+    ensure_column(
+        conn,
+        "users",
+        "trust_score",
+        "trust_score INTEGER NOT NULL DEFAULT 0",
+    )?;
     conn.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_icp ON users(icp_principal);")?;
     // Akun ICP yang dibuat sebelum fitur username ada masih memakai handle otomatis
     // (icp-xxxxxxxx atau icp-xxxxxxxx-N) → tandai belum mengisi username agar diminta.
@@ -138,7 +153,8 @@ pub fn find_user_by_login(conn: &Connection, login: &str) -> rusqlite::Result<Op
     let sql = format!(
         "SELECT {USER_COLS} FROM users WHERE lower(email) = lower(?1) OR lower(handle) = lower(?1) LIMIT 1"
     );
-    conn.query_row(&sql, params![login.trim()], map_user).optional()
+    conn.query_row(&sql, params![login.trim()], map_user)
+        .optional()
 }
 
 pub fn find_user_by_id(conn: &Connection, id: i64) -> rusqlite::Result<Option<UserRow>> {
@@ -148,12 +164,14 @@ pub fn find_user_by_id(conn: &Connection, id: i64) -> rusqlite::Result<Option<Us
 
 pub fn find_user_by_handle(conn: &Connection, handle: &str) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLS} FROM users WHERE lower(handle) = lower(?1)");
-    conn.query_row(&sql, params![handle.trim()], map_user).optional()
+    conn.query_row(&sql, params![handle.trim()], map_user)
+        .optional()
 }
 
 pub fn find_user_by_email(conn: &Connection, email: &str) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLS} FROM users WHERE lower(email) = lower(?1)");
-    conn.query_row(&sql, params![email.trim()], map_user).optional()
+    conn.query_row(&sql, params![email.trim()], map_user)
+        .optional()
 }
 
 pub fn find_user_by_google_sub(conn: &Connection, sub: &str) -> rusqlite::Result<Option<UserRow>> {
@@ -161,11 +179,14 @@ pub fn find_user_by_google_sub(conn: &Connection, sub: &str) -> rusqlite::Result
     conn.query_row(&sql, params![sub], map_user).optional()
 }
 
-pub fn find_user_by_icp_principal(conn: &Connection, principal: &str) -> rusqlite::Result<Option<UserRow>> {
+pub fn find_user_by_icp_principal(
+    conn: &Connection,
+    principal: &str,
+) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLS} FROM users WHERE icp_principal = ?1");
-    conn.query_row(&sql, params![principal], map_user).optional()
+    conn.query_row(&sql, params![principal], map_user)
+        .optional()
 }
-
 
 /// Skor kepercayaan penulis saat ini.
 pub fn user_trust_score(conn: &Connection, user_id: i64) -> rusqlite::Result<i64> {
@@ -200,7 +221,15 @@ pub fn insert_ai_check(
     conn.execute(
         "INSERT INTO ai_checks (slug, cid, author_id, consistent, reason, model, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![slug, cid, author_id, if consistent { 1 } else { 0 }, reason, model, created_at],
+        params![
+            slug,
+            cid,
+            author_id,
+            if consistent { 1 } else { 0 },
+            reason,
+            model,
+            created_at
+        ],
     )?;
     Ok(())
 }
@@ -218,7 +247,11 @@ pub fn author_previous_articles(
          ORDER BY COALESCE(published_at, updated_at) DESC LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![author_id, exclude_slug, limit.max(1)], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
     })?;
     rows.collect()
 }
@@ -232,7 +265,12 @@ pub fn author_published_count(conn: &Connection, author_id: i64) -> rusqlite::Re
     )
 }
 
-pub fn set_username(conn: &Connection, user_id: i64, handle: &str, name: &str) -> rusqlite::Result<()> {
+pub fn set_username(
+    conn: &Connection,
+    user_id: i64,
+    handle: &str,
+    name: &str,
+) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE users SET handle = ?2, name = ?3, username_set = 1 WHERE id = ?1",
         params![user_id, handle, name],
@@ -240,7 +278,11 @@ pub fn set_username(conn: &Connection, user_id: i64, handle: &str, name: &str) -
     Ok(())
 }
 
-pub fn link_icp_principal(conn: &Connection, user_id: i64, principal: &str) -> rusqlite::Result<()> {
+pub fn link_icp_principal(
+    conn: &Connection,
+    user_id: i64,
+    principal: &str,
+) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE users SET icp_principal = ?2 WHERE id = ?1",
         params![user_id, principal],
@@ -297,8 +339,6 @@ pub fn update_user_moderation(
     )
 }
 
-
-
 // --- kode verifikasi email (OTP) --------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -311,7 +351,10 @@ pub struct EmailCodeRow {
 }
 
 pub fn set_email_verified(conn: &Connection, user_id: i64) -> rusqlite::Result<()> {
-    conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?1", params![user_id])?;
+    conn.execute(
+        "UPDATE users SET email_verified = 1 WHERE id = ?1",
+        params![user_id],
+    )?;
     Ok(())
 }
 
@@ -360,7 +403,10 @@ pub fn latest_email_code(
 }
 
 pub fn bump_email_code_attempts(conn: &Connection, id: i64) -> rusqlite::Result<()> {
-    conn.execute("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?1", params![id])?;
+    conn.execute(
+        "UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?1",
+        params![id],
+    )?;
     Ok(())
 }
 
@@ -391,7 +437,8 @@ pub fn session_user(conn: &Connection, token: &str, now: i64) -> rusqlite::Resul
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token = ?1 AND s.expires_at > ?2"
     );
-    conn.query_row(&sql, params![token, now], map_user).optional()
+    conn.query_row(&sql, params![token, now], map_user)
+        .optional()
 }
 
 pub fn delete_session(conn: &Connection, token: &str) -> rusqlite::Result<()> {
@@ -560,8 +607,8 @@ pub fn set_article_status(
 
 /// Semua head terbit: slug -> CID. Dipakai untuk membangun node indeks.
 pub fn published_heads(conn: &Connection) -> rusqlite::Result<BTreeMap<String, String>> {
-    let mut stmt =
-        conn.prepare("SELECT slug, head_cid FROM articles WHERE status = 'published' ORDER BY slug")?;
+    let mut stmt = conn
+        .prepare("SELECT slug, head_cid FROM articles WHERE status = 'published' ORDER BY slug")?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     let mut out = BTreeMap::new();
     for row in rows {
@@ -670,8 +717,12 @@ pub struct AuthorOverview {
 
 /// Daftar penulis yang punya berita terbit (opsional difilter satu rubrik),
 /// lengkap dengan daftar beritanya masing-masing.
-pub fn authors_overview(conn: &Connection, section: Option<&str>) -> rusqlite::Result<Vec<AuthorOverview>> {
-    let mut sql = String::from("SELECT DISTINCT author_id FROM articles WHERE status = 'published'");
+pub fn authors_overview(
+    conn: &Connection,
+    section: Option<&str>,
+) -> rusqlite::Result<Vec<AuthorOverview>> {
+    let mut sql =
+        String::from("SELECT DISTINCT author_id FROM articles WHERE status = 'published'");
     let mut args: Vec<Value> = Vec::new();
     if let Some(s) = section {
         sql.push_str(" AND lower(section) = lower(?)");
@@ -791,11 +842,17 @@ pub fn delete_api_token(conn: &Connection, user_id: i64, id: i64) -> rusqlite::R
 }
 
 /// Cari pemilik token dari hash-nya (sekalian perbarui last_used_at).
-pub fn user_by_api_token(conn: &Connection, token_hash: &str, now: i64) -> rusqlite::Result<Option<UserRow>> {
+pub fn user_by_api_token(
+    conn: &Connection,
+    token_hash: &str,
+    now: i64,
+) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!(
         "SELECT {USER_COLS} FROM users WHERE id = (SELECT user_id FROM api_tokens WHERE token_hash = ?1)"
     );
-    let user = conn.query_row(&sql, params![token_hash], map_user).optional()?;
+    let user = conn
+        .query_row(&sql, params![token_hash], map_user)
+        .optional()?;
     if user.is_some() {
         conn.execute(
             "UPDATE api_tokens SET last_used_at = ?1 WHERE token_hash = ?2",
@@ -918,7 +975,11 @@ pub fn stats(conn: &Connection) -> rusqlite::Result<Stats> {
         [],
         |r| r.get(0),
     )?;
-    let users: i64 = conn.query_row("SELECT COUNT(*) FROM users WHERE status = 'active'", [], |r| r.get(0))?;
+    let users: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM users WHERE status = 'active'",
+        [],
+        |r| r.get(0),
+    )?;
     let revisions: i64 = conn.query_row(
         "SELECT COUNT(*) FROM revisions r JOIN articles a ON a.slug = r.slug WHERE a.status = 'published'",
         [],

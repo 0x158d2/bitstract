@@ -152,7 +152,8 @@ impl Report {
     }
 
     fn finalize(&mut self) {
-        self.ok = self.checks.iter().all(|c| c.ok) && self.errors.is_empty() && self.missing.is_empty();
+        self.ok =
+            self.checks.iter().all(|c| c.ok) && self.errors.is_empty() && self.missing.is_empty();
     }
 }
 
@@ -180,7 +181,8 @@ pub fn verify_root<S: BlockSource>(src: &S, root: &Cid) -> Report {
             }
             Ok(actual) => {
                 hash_bad += 1;
-                rep.errors.push(format!("blok {cid} isinya menghasilkan CID {actual}"));
+                rep.errors
+                    .push(format!("blok {cid} isinya menghasilkan CID {actual}"));
                 continue; // jangan telusuri anak dari blok yang sudah rusak
             }
             Err(e) => {
@@ -229,7 +231,8 @@ pub fn verify_root<S: BlockSource>(src: &S, root: &Cid) -> Report {
         T_INDEX => verify_index(src, &root_node, &mut rep),
         other => {
             rep.kind = format!("tak dikenal ({other})");
-            rep.errors.push(format!("jenis node tidak dikenal: {other}"));
+            rep.errors
+                .push(format!("jenis node tidak dikenal: {other}"));
         }
     }
 
@@ -267,7 +270,11 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
     rep.checks.push(Check::new(
         "tanda-tangan",
         sig_ok,
-        format!("Ed25519 oleh {} ({})", crypto::fingerprint(&pubkey), hex::encode(&pubkey[..pubkey.len().min(8)])),
+        format!(
+            "Ed25519 oleh {} ({})",
+            crypto::fingerprint(&pubkey),
+            hex::encode(&pubkey[..pubkey.len().min(8)])
+        ),
     ));
 
     let body_blocks = match cbor::get(root_node, "body") {
@@ -279,8 +286,14 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
         title: cbor::get_str(root_node, "title").unwrap_or("").into(),
         dek: cbor::get_str(root_node, "dek").unwrap_or("").into(),
         section: cbor::get_str(root_node, "section").unwrap_or("").into(),
-        author_handle: author.and_then(|a| cbor::get_str(a, "handle")).unwrap_or("").into(),
-        author_name: author.and_then(|a| cbor::get_str(a, "name")).unwrap_or("").into(),
+        author_handle: author
+            .and_then(|a| cbor::get_str(a, "handle"))
+            .unwrap_or("")
+            .into(),
+        author_name: author
+            .and_then(|a| cbor::get_str(a, "name"))
+            .unwrap_or("")
+            .into(),
         author_pubkey: hex::encode(&pubkey),
         author_fingerprint: crypto::fingerprint(&pubkey),
         rev: cbor::get_int(root_node, "rev").unwrap_or(0) as u64,
@@ -301,7 +314,9 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
     // Telusuri rantai prev
     let mut expected_rev = cbor::get_int(root_node, "rev").unwrap_or(1) as i64;
     let root_slug = cbor::get_str(root_node, "slug").unwrap_or("").to_string();
-    let root_author = cbor::get_str(author.unwrap_or(&Ipld::Null), "handle").unwrap_or("").to_string();
+    let root_author = cbor::get_str(author.unwrap_or(&Ipld::Null), "handle")
+        .unwrap_or("")
+        .to_string();
     let mut prev_created: Option<i64> = None;
     let mut chain_ok = true;
 
@@ -313,7 +328,8 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
         steps += 1;
         if steps > 2000 {
             chain_ok = false;
-            rep.errors.push("rantai revisi lebih dari 2000 langkah".into());
+            rep.errors
+                .push("rantai revisi lebih dari 2000 langkah".into());
             break;
         }
         let rev = cbor::get_int(&current, "rev").unwrap_or(0) as u64;
@@ -332,24 +348,30 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
 
         if !sig_ok_step {
             chain_ok = false;
-            rep.errors.push(format!("revisi {rev}: tanda tangan tidak valid"));
+            rep.errors
+                .push(format!("revisi {rev}: tanda tangan tidak valid"));
         }
         if rev as i64 != expected_rev {
             chain_ok = false;
-            rep.errors
-                .push(format!("revisi {rev}: nomor revisi tidak berurutan (diharapkan {expected_rev})"));
+            rep.errors.push(format!(
+                "revisi {rev}: nomor revisi tidak berurutan (diharapkan {expected_rev})"
+            ));
         }
         if let Some(prev_ts) = prev_created {
             if created > prev_ts {
                 chain_ok = false;
-                rep.errors.push(format!("revisi {rev}: waktu lebih baru dari revisi sesudahnya"));
+                rep.errors.push(format!(
+                    "revisi {rev}: waktu lebih baru dari revisi sesudahnya"
+                ));
             }
         }
         if cbor::get_str(&current, "slug").unwrap_or("") != root_slug {
             chain_ok = false;
             rep.errors.push(format!("revisi {rev}: slug berubah"));
         }
-        let step_author = cbor::get(&current, "author").and_then(|a| cbor::get_str(a, "handle")).unwrap_or("");
+        let step_author = cbor::get(&current, "author")
+            .and_then(|a| cbor::get_str(a, "handle"))
+            .unwrap_or("");
         if step_author != root_author {
             chain_ok = false;
             rep.errors.push(format!("revisi {rev}: penulis berubah"));
@@ -359,7 +381,8 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
             .unwrap_or(&[]);
         if step_pk != pubkey.as_slice() {
             chain_ok = false;
-            rep.errors.push(format!("revisi {rev}: public key penulis berubah"));
+            rep.errors
+                .push(format!("revisi {rev}: public key penulis berubah"));
         }
 
         prev_created = Some(created);
@@ -378,7 +401,8 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
         let Some(prev_bytes) = src.get(&prev_cid) else {
             chain_ok = false;
             rep.missing.push(prev_cid.to_string());
-            rep.errors.push(format!("revisi sebelumnya {prev_cid} tidak tersedia"));
+            rep.errors
+                .push(format!("revisi sebelumnya {prev_cid} tidak tersedia"));
             break;
         };
         match cbor::decode(&prev_bytes) {
@@ -397,7 +421,10 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
     rep.checks.push(Check::new(
         "rantai-revisi",
         chain_ok,
-        format!("{} revisi tersambung dari genesis sampai head", rep.chain.len()),
+        format!(
+            "{} revisi tersambung dari genesis sampai head",
+            rep.chain.len()
+        ),
     ));
 }
 
@@ -429,7 +456,14 @@ fn verify_index<S: BlockSource>(src: &S, root_node: &Ipld, rep: &mut Report) {
     rep.checks.push(Check::new(
         "indeks",
         total > 0 && bad.is_empty(),
-        format!("{ok}/{total} berita terbit terverifikasi{}", if bad.is_empty() { String::new() } else { format!("; masalah: {}", bad.join(" | ")) }),
+        format!(
+            "{ok}/{total} berita terbit terverifikasi{}",
+            if bad.is_empty() {
+                String::new()
+            } else {
+                format!("; masalah: {}", bad.join(" | "))
+            }
+        ),
     ));
 }
 
@@ -498,7 +532,9 @@ pub async fn prefetch_gateway(
         let bytes = crate::ipfs::fetch_block(client, gateway, &cid).await?;
         let actual = cbor::cid_of_bytes(&bytes)?;
         if actual != cid {
-            return Err(format!("gateway mengembalikan blok yang tidak cocok untuk {cid} (dapat {actual})"));
+            return Err(format!(
+                "gateway mengembalikan blok yang tidak cocok untuk {cid} (dapat {actual})"
+            ));
         }
         if let Ok(node) = cbor::decode(&bytes) {
             let mut links = Vec::new();

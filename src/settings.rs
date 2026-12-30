@@ -129,11 +129,19 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
 
     let env_storj = cfg.storj.as_ref();
     let storj = (|| -> Option<S3Config> {
-        let endpoint = effective(conn, K_STORJ_ENDPOINT, env_storj.map(|s| s.endpoint.clone()))?;
+        let endpoint = effective(
+            conn,
+            K_STORJ_ENDPOINT,
+            env_storj.map(|s| s.endpoint.clone()),
+        )?;
         let region = effective(conn, K_STORJ_REGION, env_storj.map(|s| s.region.clone()))
             .unwrap_or_else(|| "us-east-1".to_string());
         let bucket = effective(conn, K_STORJ_BUCKET, env_storj.map(|s| s.bucket.clone()))?;
-        let access_key = effective(conn, K_STORJ_ACCESS_KEY, env_storj.map(|s| s.access_key.clone()))?;
+        let access_key = effective(
+            conn,
+            K_STORJ_ACCESS_KEY,
+            env_storj.map(|s| s.access_key.clone()),
+        )?;
         let secret_key = match get_raw(conn, K_STORJ_SECRET) {
             Some(sealed) if !sealed.trim().is_empty() => {
                 let blob = hex::decode(sealed.trim()).ok()?;
@@ -171,7 +179,11 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
         let model = get_raw(conn, K_AI_MODEL)
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_AI_MODEL.to_string());
-        Some(AiConfig { base_url, model, api_key })
+        Some(AiConfig {
+            base_url,
+            model,
+            api_key,
+        })
     })();
 
     RuntimeSettings {
@@ -184,7 +196,12 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
 }
 
 /// Simpan setelan AI. Semua dikosongkan = nonaktifkan.
-pub fn save_ai(conn: &Connection, master: &[u8; 32], form: &AiForm, now: i64) -> Result<(), String> {
+pub fn save_ai(
+    conn: &Connection,
+    master: &[u8; 32],
+    form: &AiForm,
+    now: i64,
+) -> Result<(), String> {
     let base = form.base_url.trim();
     let model = form.model.trim();
     let key = form.api_key.trim();
@@ -236,7 +253,12 @@ pub fn save_ipfs(conn: &Connection, form: &IpfsForm, now: i64) -> Result<(), Str
     Ok(())
 }
 
-pub fn save_storj(conn: &Connection, master: &[u8; 32], form: &StorjForm, now: i64) -> Result<(), String> {
+pub fn save_storj(
+    conn: &Connection,
+    master: &[u8; 32],
+    form: &StorjForm,
+    now: i64,
+) -> Result<(), String> {
     if !form.enabled {
         for key in STORJ_KEYS {
             set_raw(conn, key, "", now).map_err(|e| e.to_string())?;
