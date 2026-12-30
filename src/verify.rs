@@ -418,6 +418,9 @@ fn verify_article_chain<S: BlockSource>(src: &S, root: &Cid, root_node: &Ipld, r
         }
     }
 
+    // Simpan rantai dalam urutan kronologis: versi 1 (genesis) -> versi terbaru (head).
+    rep.chain.reverse();
+
     rep.checks.push(Check::new(
         "rantai-revisi",
         chain_ok,
@@ -592,8 +595,8 @@ mod tests {
         let rep = verify_root(&mem, &c2);
         assert!(rep.ok, "errors: {:?}", rep.errors);
         assert_eq!(rep.chain.len(), 2);
-        assert_eq!(rep.chain[0].rev, 2);
-        assert_eq!(rep.chain[1].rev, 1);
+        assert_eq!(rep.chain[0].rev, 1);
+        assert_eq!(rep.chain[1].rev, 2);
     }
 
     #[test]

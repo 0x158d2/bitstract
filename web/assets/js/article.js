@@ -334,7 +334,7 @@ function historyNodes(rep, histByCid, meta, currentCid) {
   );
 
   return [
-    el('div', { class: 'field__label', style: 'margin-top:1.25rem' }, 'Riwayat perubahan (terbaru → awal)'),
+    el('div', { class: 'field__label', style: 'margin-top:1.25rem' }, 'Riwayat versi (awal → terbaru)'),
     list,
   ];
 }

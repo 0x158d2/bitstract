@@ -708,7 +708,7 @@ export function renderVerifyReport(host, report, opts = {}) {
 
   if (showChain && report.chain && report.chain.length) {
     host.append(
-      el('div', { class: 'field__label', style: 'margin-top:1rem' }, 'Riwayat perubahan (terbaru → awal)'),
+      el('div', { class: 'field__label', style: 'margin-top:1rem' }, 'Riwayat versi (versi 1 → terbaru)'),
       el(
         'ul',
         { class: 'history-list' },

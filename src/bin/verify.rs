@@ -248,7 +248,7 @@ fn print_human(rep: &Report) {
     }
 
     if !rep.chain.is_empty() {
-        println!("\nRIWAYAT REVISI (head -> genesis)");
+        println!("\nRIWAYAT VERSI (versi 1 -> versi terbaru)");
         for step in &rep.chain {
             println!(
                 "  rev {:<3} {}  {}  {}",
