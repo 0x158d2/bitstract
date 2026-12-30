@@ -123,6 +123,9 @@ function render(article, data, viewingRev, report) {
         trustTag(meta.author ? meta.author.trust_score : 0),
         el('span', {}, '·'),
         el('span', {}, fmtDate(article.created)),
+        report && report.ok
+          ? el('span', { class: 'stamp', style: 'margin-left:0;transform:none', title: 'Tanda tangan sah · rantai versi utuh' }, 'Terverifikasi')
+          : el('span', { class: 'stamp stamp--bad', style: 'margin-left:0;transform:none' }, 'Belum terverifikasi'),
         el('span', {}, '·'),
         el('span', {}, `± ${readingMinutes(article.body)} menit baca`),
       ),
@@ -151,7 +154,7 @@ function render(article, data, viewingRev, report) {
   const chainHost = el('div', {});
 
   const drawReport = (rep) => {
-    renderVerifyReport(reportHost, { ...rep, root: currentCid, checks: rep.checks || [] }, { showChain: false });
+    renderVerifyReport(reportHost, { ...rep, root: currentCid, checks: rep.checks || [] }, { showChain: false, showVerdict: false });
     chainHost.replaceChildren(...historyNodes(rep, histByCid, meta, currentCid));
   };
 
@@ -189,7 +192,6 @@ function render(article, data, viewingRev, report) {
     el(
       'div',
       { class: 'verify-simple' },
-      el('div', { class: `verify-verdict ${okNow ? 'ok' : 'bad'}` }, okNow ? 'Terverifikasi' : 'Belum terverifikasi'),
       el(
         'p',
         { class: 'note', style: 'margin:0' },

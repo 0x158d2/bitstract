@@ -1592,6 +1592,11 @@ a:hover {
   line-height: 1;
 }
 
+.stamp--bad {
+  color: var(--bad, #e5534b);
+  border-color: var(--bad, #e5534b);
+}
+
 .reading-progress {
   position: fixed;
   inset: 0 0 auto 0;

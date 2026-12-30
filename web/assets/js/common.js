@@ -477,7 +477,7 @@ function humanCheck(name) {
 }
 
 export function renderVerifyReport(host, report, opts = {}) {
-  const { showChain = true } = opts;
+  const { showChain = true, showVerdict = true } = opts;
   host.replaceChildren();
 
   const verdict = el(
@@ -546,7 +546,8 @@ export function renderVerifyReport(host, report, opts = {}) {
 
   const right = el('div', {}, fields);
 
-  host.append(verdict, el('div', { class: 'verify-grid' }, left, right));
+  if (showVerdict) host.append(verdict);
+  host.append(el('div', { class: 'verify-grid' }, left, right));
 
   if (report.errors && report.errors.length) {
     host.append(
