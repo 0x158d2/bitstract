@@ -28,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # Android SDK sudah tersedia di runner ubuntu-latest (ANDROID_HOME), tidak perlu setup tambahan.
 
       - name: Siapkan Capacitor + proyek Android
         working-directory: mobile
