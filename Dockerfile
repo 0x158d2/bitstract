@@ -25,6 +25,5 @@ COPY web ./web
 ENV PORT=8787 \
     BITSTRACT_DATA_DIR=/data \
     BITSTRACT_WEB_DIR=/app/web
-VOLUME /data
 EXPOSE 8787
 CMD ["bitstract"]
