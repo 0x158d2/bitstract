@@ -222,6 +222,24 @@ fn user_json(u: &UserRow) -> Value {
     })
 }
 
+
+/// Ambil URL gambar pertama dari blok isi berita (blok `img`) untuk dipakai sebagai foto daftar.
+fn cover_image(st: &SharedState, head_cid: &str) -> Option<String> {
+    let cid = cbor::parse_cid(head_cid).ok()?;
+    let bytes = st.store.get(&cid).ok().flatten()?;
+    let doc = content::read_article(&cid, &bytes).ok()?;
+    doc.body.as_array()?.iter().find_map(|b| {
+        if b.get("k").and_then(|v| v.as_str()) == Some("img") {
+            b.get("src")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        } else {
+            None
+        }
+    })
+}
+
 fn article_json(a: &ArticleRow) -> Value {
     json!({
         "slug": a.slug,
@@ -682,7 +700,17 @@ async fn list_articles(
 
     let conn = st.conn();
     let rows = db::list_articles(&conn, &filter)?;
-    let items: Vec<Value> = rows.iter().map(article_json).collect();
+    drop(conn);
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|a| {
+            let mut v = article_json(a);
+            if let Some(img) = cover_image(&st, &a.head_cid) {
+                v["image"] = Value::String(img);
+            }
+            v
+        })
+        .collect();
 
     Ok(Json(json!({ "items": items, "limit": limit, "offset": offset })))
 }

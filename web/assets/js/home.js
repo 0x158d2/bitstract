@@ -117,7 +117,7 @@ if (!items.length) {
       );
     }
   } else {
-    nodes.push(el('ol', { class: 'chrono', style: 'margin-top:1rem' }, ...items.map((item, i) => chronoRow(item, i))));
+    nodes.push(el('ol', { class: 'chrono', style: 'margin-top:1rem' }, ...items.map((item, i) => chronoRow(item, i, true))));
   }
 
   main.replaceChildren(topSearch(), ...nodes);
@@ -194,28 +194,37 @@ function storyCard(item) {
   );
 }
 
-function chronoRow(item, index = 0) {
+function chronoRow(item, index = 0, withThumb = false) {
+  const thumb =
+    withThumb && item.image
+      ? el(
+          'a',
+          { class: 'chrono__thumb', href: `/berita/${item.slug}`, tabindex: '-1', 'aria-hidden': 'true' },
+          el('img', { src: item.image, alt: '', loading: 'lazy' }),
+        )
+      : null;
+  const text = el(
+    'div',
+    { class: 'chrono__text' },
+    el('h3', { class: 'chrono__title' }, el('a', { href: `/berita/${item.slug}` }, item.title)),
+    el(
+      'div',
+      { class: 'byline' },
+      el('span', {}, `${item.section || 'Umum'}`),
+      el('span', {}, '·'),
+      el('span', {}, item.author.name),
+      trustTag(item.author.trust_score),
+      el('span', {}, '·'),
+      el('span', {}, fmtDate(item.published_at || item.updated_at)),
+      cidChip(item.head_cid),
+    ),
+  );
   return el(
     'li',
     {},
     el('span', { class: 'chrono__no', 'aria-hidden': 'true' }, String(index + 1).padStart(2, '0')),
     el('time', { datetime: new Date((item.published_at || item.updated_at) * 1000).toISOString() }, fmtTime(item.published_at || item.updated_at)),
-    el(
-      'div',
-      {},
-      el('h3', { class: 'chrono__title' }, el('a', { href: `/berita/${item.slug}` }, item.title)),
-      el(
-        'div',
-        { class: 'byline' },
-        el('span', {}, `${item.section || 'Umum'}`),
-        el('span', {}, '·'),
-        el('span', {}, item.author.name),
-        trustTag(item.author.trust_score),
-        el('span', {}, '·'),
-        el('span', {}, fmtDate(item.published_at || item.updated_at)),
-        cidChip(item.head_cid),
-      ),
-    ),
+    el('div', { class: 'chrono__main' }, thumb, text),
   );
 }
 
