@@ -197,6 +197,7 @@ export async function initSite({ active = '' } = {}) {
 
   const header = document.getElementById('masthead');
   if (header) header.replaceChildren(...mastheadNodes({ config, stats, me, active }));
+  ensureLayananModal();
 
   const footerHost = document.getElementById('site-footer');
   if (footerHost) footerHost.replaceChildren(...footerNodes(config));
@@ -222,6 +223,82 @@ export async function initSite({ active = '' } = {}) {
   });
 
   return { config, stats, me };
+}
+
+// --- Popup "Layanan": mengambang di halaman yang sama (id="layanan") ----------
+
+function openLayanan() {
+  const modal = document.getElementById('layanan');
+  if (!modal) return;
+  modal.hidden = false;
+  document.body.classList.add('layanan-open');
+}
+
+function closeLayanan() {
+  const modal = document.getElementById('layanan');
+  if (!modal) return;
+  modal.hidden = true;
+  document.body.classList.remove('layanan-open');
+}
+
+function ensureLayananModal() {
+  if (document.getElementById('layanan')) return;
+
+  const modal = el(
+    'div',
+    {
+      id: 'layanan',
+      class: 'layanan-pop',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'layanan-title',
+      hidden: '',
+      on: {
+        click: (ev) => {
+          if (ev.target === modal) closeLayanan();
+        },
+      },
+    },
+    el(
+      'div',
+      { class: 'layanan-pop__card' },
+      el(
+        'button',
+        { type: 'button', class: 'layanan-pop__close', 'aria-label': 'Tutup layanan', on: { click: () => closeLayanan() } },
+        '×',
+      ),
+      el('div', { class: 'kicker kicker--mark' }, 'Layanan'),
+      el('h2', { class: 'layanan-pop__title', id: 'layanan-title' }, 'Token API AI BitStract'),
+      el(
+        'p',
+        { class: 'layanan-pop__text' },
+        'Butuh token API AI buat aplikasi atau proyekmu? Token API AI BitStract dijual lewat Bangunweb.',
+      ),
+      el(
+        'a',
+        {
+          class: 'btn btn--primary',
+          href: 'https://bitstract.my.id/',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
+        'Beli token API di bitstract.my.id ↗',
+      ),
+      el('p', { class: 'note', style: 'margin:.45rem 0 0' }, 'Halaman toko terbuka di tab baru.'),
+    ),
+  );
+  document.body.append(modal);
+
+  document.addEventListener('click', (ev) => {
+    const trigger = ev.target && ev.target.closest ? ev.target.closest('.js-layanan') : null;
+    if (trigger) {
+      ev.preventDefault();
+      openLayanan();
+    }
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') closeLayanan();
+  });
 }
 
 function buildTabBar({ me, active }) {
@@ -275,7 +352,12 @@ function mastheadNodes({ config, stats, me, active }) {
     'div',
     { class: 'masthead__strip wrap' },
     el('span', {}, el('strong', {}, fmtToday())),
-    el('a', { href: '/verifikasi', class: 'masthead__verify' }, 'Verifikasi publik →'),
+    el(
+      'div',
+      { class: 'masthead__links' },
+      el('a', { href: '#layanan', class: 'masthead__layanan js-layanan' }, 'Layanan'),
+      el('a', { href: '/verifikasi', class: 'masthead__verify' }, 'Verifikasi publik →'),
+    ),
   );
 
   const brand = el(
@@ -481,6 +563,8 @@ function footerNodes(config) {
         el('a', { href: '/dashboard' }, 'Meja Redaksi'),
         ' · ',
         el('a', { href: '/download/apk', download: '' }, 'Download APK'),
+        ' · ',
+        el('a', { href: '#layanan', class: 'js-layanan' }, 'Layanan API'),
       ),
     ),
   ];
