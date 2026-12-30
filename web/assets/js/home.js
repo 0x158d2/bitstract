@@ -113,7 +113,7 @@ if (!items.length) {
           el('h2', {}, 'Terbaru'),
           el('span', { class: 'kicker' }, 'urut waktu terbit'),
         ),
-        el('ol', { class: 'chrono' }, ...rest.map((item, i) => chronoRow(item, i))),
+        el('ol', { class: 'chrono' }, ...rest.map((item, i) => chronoRow(item, i, true))),
       );
     }
   } else {
