@@ -7,7 +7,7 @@
 //!   2. kalau alamat RPC lokal dan binari `ipfs` belum ada -> unduh rilis resmi
 //!      Kubo dari GitHub Releases, verifikasi SHA-512, ekstrak ke `data/bin/`;
 //!   3. `ipfs init` (sekali) di `data/ipfs`, matikan AutoTLS, lalu `ipfs daemon`;
-//!   4. tunggu RPC menjawab sampai 60 detik.
+//!   4. tunggu RPC menjawab sampai 120 detik (log Kubo ditulis ke data/ipfs/daemon.log).
 //!
 //! Bila semua gagal, error dikembalikan apa adanya supaya penerbitan berhenti
 //! dengan pesan yang jelas (bukan diam-diam dilewati).
@@ -25,7 +25,7 @@ use crate::config::Config;
 use crate::ipfs;
 
 const DEFAULT_API: &str = "http://127.0.0.1:5001";
-const WAIT_ATTEMPTS: usize = 120; // 120 x 500ms = 60 detik
+const WAIT_ATTEMPTS: usize = 240; // 240 x 500ms = 120 detik (hosting kecil kadang lambat start)
 
 pub struct Manager {
     lock: AsyncMutex<()>,
@@ -106,6 +106,13 @@ impl Manager {
             &repo,
         );
 
+        // Kalau mesinnya beramai sedikit (mis. container 512 MB), pakai profil Kubo
+        // 'lowpower' supaya daemon mau hidup tanpa kehabisan memori.
+        if low_memory_mode() {
+            tracing::info!("memori terbatas terdeteksi - menerapkan profil Kubo 'lowpower'");
+            let _ = run(&bin, &["config", "profile", "apply", "lowpower"], &repo);
+        }
+
         let child = spawn_daemon(&bin, &repo)?;
         {
             let mut slot = self.child.lock().unwrap_or_else(|p| p.into_inner());
@@ -119,15 +126,40 @@ impl Manager {
             bin.display()
         );
 
+        let log_path = repo.join("daemon.log");
         for _ in 0..WAIT_ATTEMPTS {
             tokio::time::sleep(Duration::from_millis(500)).await;
             if let Ok(version) = ipfs::ping(http, api).await {
                 return Ok(version);
             }
+            // Kalau proses Kubo sudah mati (mis. kena OOM), berhenti menunggu dan
+            // laporkan log terakhirnya supaya penyebabnya kelihatan.
+            let exited = {
+                let mut slot = self.child.lock().unwrap_or_else(|p| p.into_inner());
+                match slot.as_mut() {
+                    Some(c) => match c.try_wait() {
+                        Ok(Some(status)) => Some(format!("status {status}")),
+                        Ok(None) => None,
+                        Err(e) => Some(format!("cek proses gagal: {e}")),
+                    },
+                    None => Some("proses tidak tercatat".to_string()),
+                }
+            };
+            if let Some(status) = exited {
+                let tail = tail_text(&log_path, 700);
+                tracing::error!("Kubo berhenti sebelum siap ({status}): {tail}");
+                return Err(format!(
+                    "proses Kubo berhenti sebelum siap ({status}). Log Kubo: {tail}"
+                ));
+            }
         }
 
+        let tail = tail_text(&log_path, 700);
+        tracing::error!("Kubo timeout menunggu RPC: {tail}");
+        // Bersihkan proses yang nyangkut supaya percobaan berikutnya mulai segar.
+        self.stop();
         Err(format!(
-            "Kubo sudah dijalankan tetapi RPC {api} belum menjawab dalam 60 detik"
+            "Kubo sudah dijalankan tetapi RPC {api} belum menjawab dalam 120 detik. Log Kubo: {tail}"
         ))
     }
 
@@ -139,6 +171,47 @@ impl Manager {
             None => false,
         }
     }
+}
+
+/// Deteksi sederhana mesin memori kecil (container 512 MB dsb).
+fn low_memory_mode() -> bool {
+    if let Ok(v) = std::env::var("IPFS_LOWPOWER") {
+        if v == "1" || v.eq_ignore_ascii_case("true") {
+            return true;
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for path in [
+            "/sys/fs/cgroup/memory.max",
+            "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+        ] {
+            if let Ok(text) = fs::read_to_string(path) {
+                if let Ok(limit) = text.trim().parse::<u64>() {
+                    if limit > 0 && limit < 1_500_000_000 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Ambil ekor berkas log (maks `max` karakter terakhir) untuk pesan galat.
+fn tail_text(path: &Path, max: usize) -> String {
+    let text = match fs::read(path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).to_string(),
+        Err(_) => return "(log Kubo kosong)".to_string(),
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return "(log Kubo kosong)".to_string();
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    let start = chars.len().saturating_sub(max);
+    let tail: String = chars[start..].iter().collect();
+    tail.replace('\n', " | ")
 }
 
 fn is_local_api(api: &str) -> bool {
@@ -197,12 +270,23 @@ fn run(bin: &Path, args: &[&str], ipfs_path: &Path) -> Result<String, String> {
 }
 
 fn spawn_daemon(bin: &Path, ipfs_path: &Path) -> Result<Child, String> {
+    // Simpan keluaran Kubo ke berkas log supaya kalau gagal start, pesannya kelihatan.
+    let log_path = ipfs_path.join("daemon.log");
+    let log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .map_err(|e| format!("buka log Kubo {}: {e}", log_path.display()))?;
+    let log_err = log
+        .try_clone()
+        .map_err(|e| format!("salin handle log Kubo: {e}"))?;
+
     let mut cmd = Command::new(bin);
     cmd.arg("daemon")
         .env("IPFS_PATH", ipfs_path)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
