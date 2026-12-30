@@ -177,7 +177,8 @@ a:hover {
 }
 
 .masthead__mark {
-  height: 1.08em;
+  /* tinggi logo = tinggi huruf kapital judul, supaya logo & teks sejajar atas-bawah */
+  height: 0.78em;
   width: auto;
   display: block;
   flex: 0 0 auto;
@@ -194,12 +195,15 @@ a:hover {
 .masthead__text,
 .masthead__logo span {
   display: inline-block;
+  /* turunkan teks sedikit agar huruf kapital sejajar atas-bawah dengan logo */
+  transform: translateY(0.13em);
 }
 
 .masthead__logo {
   font-family: var(--serif);
   font-weight: 600;
-  font-size: clamp(2.4rem, 6.2vw, 4.1rem);
+  /* dinaikkan agar tinggi huruf kapital = tinggi logo (±70px) */
+  font-size: clamp(3.1rem, 8.6vw, 5.75rem);
   line-height: 1;
   letter-spacing: -0.025em;
   text-decoration: none;
