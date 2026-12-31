@@ -469,9 +469,11 @@ pub struct ArticleRow {
     pub author_handle: String,
     pub author_name: String,
     pub author_trust: i64,
+    /// Hasil pemeriksaan AI terakhir untuk berita ini: 1 = konsisten, 0 = inkonsisten, None = belum diperiksa.
+    pub ai_consistent: Option<i64>,
 }
 
-const ARTICLE_SELECT: &str = "SELECT a.slug, a.author_id, a.status, a.head_cid, a.rev, a.title, a.dek, a.section, a.tags, a.created_at, a.updated_at, a.published_at, u.handle, u.name, u.trust_score FROM articles a JOIN users u ON u.id = a.author_id";
+const ARTICLE_SELECT: &str = "SELECT a.slug, a.author_id, a.status, a.head_cid, a.rev, a.title, a.dek, a.section, a.tags, a.created_at, a.updated_at, a.published_at, u.handle, u.name, u.trust_score, (SELECT c.consistent FROM ai_checks c WHERE c.slug = a.slug ORDER BY c.id DESC LIMIT 1) FROM articles a JOIN users u ON u.id = a.author_id";
 
 fn map_article(row: &Row<'_>) -> rusqlite::Result<ArticleRow> {
     let tags_json: String = row.get(8)?;
@@ -491,6 +493,7 @@ fn map_article(row: &Row<'_>) -> rusqlite::Result<ArticleRow> {
         author_handle: row.get(12)?,
         author_name: row.get(13)?,
         author_trust: row.get(14)?,
+        ai_consistent: row.get(15)?,
     })
 }
 

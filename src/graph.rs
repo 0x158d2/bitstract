@@ -470,7 +470,7 @@ pub fn build_author_graph<S: BlockSource>(src: &S, authors: &[AuthorSeed]) -> Da
         graph.nodes.push(DagNode {
             id: key.clone(),
             kind: "author".into(),
-            label: format!("@{}", author.handle),
+            label: author.handle.clone(),
             title: Some(author.name.clone()),
             slug: Some(author.handle.clone()),
             rev: None,

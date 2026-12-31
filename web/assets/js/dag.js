@@ -291,21 +291,34 @@ export function renderDagGraph(host, graph) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const label =
-        node.kind === 'index' ? 'indeks' : node.kind === 'article' ? `rev ${node.rev}` : node.missing ? 'hilang' : 'blok';
+      const isAuthorNode = node.kind === 'author';
+      const rawLabel = isAuthorNode
+        ? String(node.label || node.slug || '').replace(/^@/, '')
+        : node.kind === 'index'
+          ? 'indeks'
+          : node.kind === 'article'
+            ? `rev ${node.rev}`
+            : node.missing
+              ? 'hilang'
+              : 'blok';
+      const fitChars = Math.max(6, Math.floor((r * 2.0) / 6.6));
+      const label = truncate(rawLabel, fitChars);
+      const subText = isAuthorNode
+        ? `inkonsistensi ${node.trust === undefined || node.trust === null ? 0 : node.trust}`
+        : node.title;
 
       if (r >= 11) {
-        const showTitle = Boolean(node.title) && r >= 31;
+        const showSub = Boolean(subText) && (isAuthorNode ? r >= 22 : r >= 31);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = colors.ink;
         ctx.font = `${r >= 27 ? 600 : 500} ${Math.max(9, Math.min(13, r * 0.42))}px ${MONO}`;
-        ctx.fillText(label, p.x, showTitle ? p.y - 6 : p.y);
+        ctx.fillText(label, p.x, showSub ? p.y - 6 : p.y);
 
-        if (showTitle) {
-          ctx.font = `400 ${Math.max(8.5, Math.min(10.5, r * 0.3))}px ${MONO}`;
+        if (showSub) {
+          ctx.font = `400 ${Math.max(8, Math.min(10.5, r * 0.29))}px ${MONO}`;
           ctx.fillStyle = colors.muted;
-          ctx.fillText(truncate(node.title, Math.max(8, Math.floor((r * 1.7) / 5.4))), p.x, p.y + 8);
+          ctx.fillText(truncate(subText, Math.max(10, Math.floor((r * 2.1) / 5.2))), p.x, p.y + 8);
         }
       }
     }

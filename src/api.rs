@@ -262,6 +262,8 @@ fn article_json(a: &ArticleRow) -> Value {
         "head_cid": a.head_cid,
         "rev": a.rev,
         "author": { "handle": a.author_handle, "name": a.author_name, "trust_score": a.author_trust },
+        "inconsistent": a.ai_consistent.map(|v| v == 0).unwrap_or(false),
+        "ai_checked": a.ai_consistent.is_some(),
         "created_at": a.created_at,
         "updated_at": a.updated_at,
         "published_at": a.published_at,
@@ -1771,7 +1773,7 @@ async fn dag_graph(
                             crate::graph::DagNode {
                                 id: code.to_string(),
                                 kind: "author".into(),
-                                label: format!("@{}", doc.author.handle),
+                                label: doc.author.handle.clone(),
                                 title: Some(doc.author.name.clone()),
                                 slug: Some(doc.author.handle.clone()),
                                 rev: None,

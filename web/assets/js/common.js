@@ -169,15 +169,43 @@ export function cidChip(cid, label) {
 
 export function trustTag(score) {
   const n = Math.max(0, Number(score) || 0);
-  const cls = n > 0 ? 'trust-tag trust-tag--neg' : 'trust-tag';
+  const cls = n > 0 ? 'trust-tag trust-tag--neg' : 'trust-tag trust-tag--pos';
   return el(
     'span',
     {
       class: cls,
       title:
-        'Jumlah temuan inkonsistensi dari AI — 0 = belum ada temuan, +1 setiap kali AI menemukan pertentangan dengan artikel sebelumnya',
+        'Jumlah temuan inkonsistensi penulis — 0 = belum ada temuan (hijau), +1 setiap kali AI menemukan pertentangan dengan artikel sebelumnya',
     },
     `inkonsistensi ${n}`,
+  );
+}
+
+/**
+ * Tanda inkonsistensi khusus satu versi berita (bukan total milik penulis).
+ * Hanya versi yang ditandai inkonsisten oleh AI yang mendapat "inkonsistensi 1";
+ * versi lain menampilkan "inkonsistensi 0" hijau (atau netral kalau belum diperiksa).
+ */
+export function articleTag(item) {
+  const inconsistent = Boolean(item && item.inconsistent);
+  const checked = Boolean(item && item.ai_checked);
+  if (inconsistent) {
+    return el(
+      'span',
+      {
+        class: 'trust-tag trust-tag--neg',
+        title: 'AI menemukan pertentangan antara versi berita ini dengan artikel sebelumnya',
+      },
+      'inkonsistensi 1',
+    );
+  }
+  return el(
+    'span',
+    {
+      class: `trust-tag ${checked ? 'trust-tag--pos' : ''}`,
+      title: checked ? 'AI: versi berita ini konsisten dengan artikel sebelumnya' : 'Belum diperiksa AI',
+    },
+    'inkonsistensi 0',
   );
 }
 
