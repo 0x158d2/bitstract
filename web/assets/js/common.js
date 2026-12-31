@@ -202,8 +202,10 @@ export function articleTag(item) {
   return el(
     'span',
     {
-      class: `trust-tag ${checked ? 'trust-tag--pos' : ''}`,
-      title: checked ? 'AI: versi berita ini konsisten dengan artikel sebelumnya' : 'Belum diperiksa AI',
+      class: 'trust-tag trust-tag--pos',
+      title: checked
+        ? 'AI: versi berita ini konsisten dengan artikel sebelumnya'
+        : 'Belum ada temuan inkonsistensi (belum diperiksa AI)',
     },
     'inkonsistensi 0',
   );

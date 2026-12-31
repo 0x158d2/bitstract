@@ -21,6 +21,8 @@ pub struct Verdict {
     pub same_topic: bool,
     pub reason: String,
     pub conflicts: Vec<String>,
+    /// Indeks (0-based) artikel sebelumnya yang terlibat pertentangan.
+    pub with_articles: Vec<usize>,
 }
 
 fn truncate(s: &str, max: usize) -> String {
@@ -140,7 +142,8 @@ Aturan:\n\
 1. Bandingkan hanya topik/entitas yang sama (tokoh, lembaga, negara, angka, tanggal, peristiwa).\n\
 2. Abaikan perbedaan gaya, opini, atau berita yang topiknya berbeda. Kalau topik tidak beririsan, isi same_topic=false dan consistent=true.\n\
 3. Tandai consistent=false HANYA bila ada klaim baru yang bertentangan langsung dengan klaim lama (angka, waktu, nama, jabatan, sikap/posisi). Tambahan informasi baru yang tidak bertentangan tetap consistent=true.\n\
-4. Jawab HANYA satu objek JSON valid tanpa teks lain, format: {\"same_topic\": true|false, \"consistent\": true|false, \"conflicts\": [\"klaim baru ... bertentangan dengan klaim lama ...\"], \"reason\": \"satu kalimat singkat Bahasa Indonesia\"}.";
+4. Untuk tiap pertentangan, isi \"with\" dengan nomor artikel sebelumnya (angka 1..N sesuai daftar) yang bertentangan. Kalau consistent=true, conflicts boleh kosong.\n\
+5. Jawab HANYA satu objek JSON valid tanpa teks lain, format: {\"same_topic\": true|false, \"consistent\": true|false, \"conflicts\": [{\"with\": 1, \"new\": \"klaim di artikel baru\", \"old\": \"klaim di artikel sebelumnya\", \"why\": \"kenapa bertentangan\"}], \"reason\": \"satu kalimat singkat Bahasa Indonesia\"}.";
 
     let mut ctx = String::new();
     for (i, (title, text)) in previous.iter().enumerate() {
@@ -236,23 +239,50 @@ async fn ask_provider(
         .unwrap_or("")
         .trim()
         .to_string();
-    let conflicts = parsed
-        .get("conflicts")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|c| c.as_str().map(|s| s.trim().to_string()))
-                .filter(|s| !s.is_empty())
-                .take(4)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let mut conflicts: Vec<String> = Vec::new();
+    let mut with_articles: Vec<usize> = Vec::new();
+    if let Some(arr) = parsed.get("conflicts").and_then(|v| v.as_array()) {
+        for c in arr {
+            if let Some(sw) = c.as_str() {
+                let sw = sw.trim();
+                if !sw.is_empty() && conflicts.len() < 4 {
+                    conflicts.push(sw.to_string());
+                }
+            } else if c.is_object() {
+                let with = c
+                    .get("with")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n.saturating_sub(1) as usize);
+                let new_c = c.get("new").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let old_c = c.get("old").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let why = c.get("why").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let mut text = String::new();
+                if !new_c.is_empty() && !old_c.is_empty() {
+                    text.push_str(&format!("{new_c} vs {old_c}"));
+                    if !why.is_empty() {
+                        text.push_str(&format!(" ({why})"));
+                    }
+                } else {
+                    text.push_str(why);
+                }
+                if !text.trim().is_empty() && conflicts.len() < 4 {
+                    conflicts.push(text.trim().to_string());
+                }
+                if let Some(i) = with {
+                    if !with_articles.contains(&i) {
+                        with_articles.push(i);
+                    }
+                }
+            }
+        }
+    }
 
     Ok(Verdict {
         consistent,
         same_topic,
         reason,
         conflicts,
+        with_articles,
     })
 }
 

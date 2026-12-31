@@ -609,12 +609,15 @@ async fn run_ai_check_core(
         return json!({ "configured": true, "checked": false, "reason": "belum ada artikel sebelumnya untuk dibandingkan" });
     }
 
+    // (slug, cid, judul, teks) artikel sebelumnya yang topiknya beririsan.
+    let mut previous_full: Vec<(String, String, String, String)> = Vec::new();
     let mut previous: Vec<(String, String)> = Vec::new();
-    for (title, dek, cid_str) in prev_rows {
+    for (p_slug, title, dek, cid_str) in prev_rows {
         if let Ok(pcid) = cbor::parse_cid(&cid_str) {
             if let Some(bytes) = state.store.get(&pcid).ok().flatten() {
                 if let Ok(doc) = content::read_article(&pcid, &bytes) {
                     let text = format!("{} — {}\n{}", title, dek, ai::blocks_text(&doc.body));
+                    previous_full.push((p_slug, cid_str.clone(), title.clone(), text.clone()));
                     previous.push((title, text));
                 }
             }
@@ -639,6 +642,17 @@ async fn run_ai_check_core(
             "reason": "tidak ada artikel sebelumnya yang topiknya beririsan"
         });
     }
+    // Peta artikel relevan -> entri artikel sebelumnya (untuk menandai kedua sisi).
+    let rel_orig: Vec<(String, String, String)> = relevant
+        .iter()
+        .map(|(rt, rx)| {
+            previous_full
+                .iter()
+                .find(|(_, _, t, x)| t == rt && x == rx)
+                .map(|(ps, pc, t, _)| (ps.clone(), pc.clone(), t.clone()))
+                .unwrap_or_else(|| (previous_full[0].0.clone(), previous_full[0].1.clone(), previous_full[0].2.clone()))
+        })
+        .collect();
 
     // Penyedia utama lalu cadangan (kalau yang satu gagal, pindah ke berikutnya).
     let mut providers: Vec<settings::AiConfig> = vec![ai_cfg.clone()];
@@ -657,6 +671,7 @@ async fn run_ai_check_core(
     {
         Ok((verdict, used_model, tried)) => {
             let now = now_secs();
+            let mut related_slugs: Vec<String> = Vec::new();
             let trust = {
                 let conn = state.conn();
                 let _ = db::insert_ai_check(
@@ -674,6 +689,39 @@ async fn run_ai_check_core(
                 if verdict.consistent {
                     db::user_trust_score(&conn, author_id).unwrap_or(0)
                 } else {
+                    // AI nggak bisa memastikan sisi mana yang salah (bisa saja artikel
+                    // lama yang keliru), jadi kedua sisi yang bertentangan ikut ditandai
+                    // inkonsisten. Kalau model nggak menyebut nomor artikelnya, tandai
+                    // semua artikel yang dibandingkan.
+                    let mut picked: Vec<usize> = verdict
+                        .with_articles
+                        .iter()
+                        .copied()
+                        .filter(|i| *i < rel_orig.len())
+                        .collect();
+                    if picked.is_empty() {
+                        picked = (0..rel_orig.len()).collect();
+                    }
+                    picked.sort_unstable();
+                    picked.dedup();
+                    for idx in picked {
+                        let (p_slug, p_cid, _p_title) = &rel_orig[idx];
+                        related_slugs.push(p_slug.clone());
+                        let note = format!(
+                            "Ditandai inkonsisten karena bertentangan dengan berita baru '{}': {}",
+                            new_doc.title, verdict.reason
+                        );
+                        let _ = db::insert_ai_check(
+                            &conn,
+                            p_slug,
+                            p_cid,
+                            author_id,
+                            false,
+                            &note,
+                            &used_model,
+                            now,
+                        );
+                    }
                     db::add_trust_delta(&conn, author_id, 1).unwrap_or(0)
                 }
             };
@@ -684,6 +732,7 @@ async fn run_ai_check_core(
                 "inconsistent": !verdict.consistent,
                 "same_topic": verdict.same_topic,
                 "conflicts": verdict.conflicts,
+                "related_slugs": related_slugs,
                 "reason": verdict.reason,
                 "trust_score": trust,
                 "model": used_model,

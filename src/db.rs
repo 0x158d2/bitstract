@@ -240,9 +240,9 @@ pub fn author_previous_articles(
     author_id: i64,
     exclude_slug: &str,
     limit: i64,
-) -> rusqlite::Result<Vec<(String, String, String)>> {
+) -> rusqlite::Result<Vec<(String, String, String, String)>> {
     let mut stmt = conn.prepare(
-        "SELECT title, dek, head_cid FROM articles
+        "SELECT slug, title, dek, head_cid FROM articles
          WHERE author_id = ?1 AND status = 'published' AND slug != ?2
          ORDER BY COALESCE(published_at, updated_at) DESC LIMIT ?3",
     )?;
@@ -251,6 +251,7 @@ pub fn author_previous_articles(
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
             r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
         ))
     })?;
     rows.collect()
