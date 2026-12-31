@@ -168,16 +168,16 @@ export function cidChip(cid, label) {
 }
 
 export function trustTag(score) {
-  const n = Number(score) || 0;
-  const txt = String(n).replace('-', '−');
-  const cls = n < 0 ? 'trust-tag trust-tag--neg' : n > 0 ? 'trust-tag trust-tag--pos' : 'trust-tag';
+  const n = Math.max(0, Number(score) || 0);
+  const cls = n > 0 ? 'trust-tag trust-tag--neg' : 'trust-tag';
   return el(
     'span',
     {
       class: cls,
-      title: 'Skor kepercayaan penulis — 0 = belum ada temuan AI, −1 untuk setiap inkonsistensi dengan artikel sebelumnya',
+      title:
+        'Jumlah temuan inkonsistensi dari AI — 0 = belum ada temuan, +1 setiap kali AI menemukan pertentangan dengan artikel sebelumnya',
     },
-    `kepercayaan ${txt}`,
+    `inkonsistensi ${n}`,
   );
 }
 

@@ -54,7 +54,7 @@ try {
   toast('Gagal memuat berita', 'err');
 }
 
-// Profil penulis (sidik kunci + skor kepercayaan) untuk halaman /penulis/:handle
+// Profil penulis (sidik kunci + jumlah inkonsistensi) untuk halaman /penulis/:handle
 let profile = null;
 if (penulis) {
   try {
@@ -63,7 +63,7 @@ if (penulis) {
     profile = null;
   }
 }
-const profileMeta = profile ? ` · ${profile.fingerprint} · skor kepercayaan ${profile.trust_score}` : '';
+const profileMeta = profile ? ` · ${profile.fingerprint} · inkonsistensi ${profile.trust_score}` : '';
 
 // Render ---------------------------------------------------------------
 if (!items.length) {

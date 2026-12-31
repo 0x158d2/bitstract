@@ -386,7 +386,7 @@ export function renderDagGraph(host, graph) {
         'div',
         { class: 'dag-info__meta' },
         node.kind === 'author'
-          ? `${kindLabel}${node.trust === undefined || node.trust === null ? '' : ` · skor kepercayaan ${node.trust}`} · kode akun di bawah`
+          ? `${kindLabel}${node.trust === undefined || node.trust === null ? '' : ` · inkonsistensi ${node.trust}`} · kode akun di bawah`
           : `${kindLabel} · ${node.size} byte${sig ? ` · ${sig}` : ''}`,
       ),
       node.slug

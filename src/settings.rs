@@ -27,7 +27,7 @@ pub const K_AI_FALLBACKS: &str = "ai.fallbacks_sealed";
 /// Default AI gratis tanpa API key (OpenAI-compatible).
 pub const DEFAULT_AI_BASE: &str = "https://text.pollinations.ai/openai";
 pub const DEFAULT_AI_MODEL: &str = "openai";
-/// Model cadangan gratis di endpoint default, dipakai kalau model utama sibuk.
+/// Contoh model gratis lain di endpoint default (untuk referensi admin).
 pub const DEFAULT_AI_FALLBACK_MODELS: [&str; 3] = ["openai-fast", "mistral", "openai-large"];
 
 const STORJ_KEYS: [&str; 6] = [
@@ -225,30 +225,12 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
         })
     })();
 
-    // Penyedia cadangan: dari DB kalau pernah diatur; kalau belum dan memakai
-    // endpoint gratis bawaan, pakai beberapa model gratis lain sebagai cadangan.
+    // Penyedia cadangan hanya dari daftar yang diatur admin (DB). Tidak ada cadangan
+    // bawaan karena endpoint gratis yang sama berbagi kuota yang sama.
     let ai_fallbacks = if ai.is_none() {
         Vec::new()
-    } else if let Some(stored) = decrypt_fallbacks(conn, master) {
-        stored
     } else {
-        match ai.as_ref() {
-            Some(a)
-                if a.api_key.is_empty()
-                    && a.base_url.trim_end_matches('/') == DEFAULT_AI_BASE.trim_end_matches('/') =>
-            {
-                DEFAULT_AI_FALLBACK_MODELS
-                    .iter()
-                    .filter(|m| **m != a.model)
-                    .map(|m| AiConfig {
-                        base_url: a.base_url.clone(),
-                        model: (*m).to_string(),
-                        api_key: String::new(),
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
-        }
+        decrypt_fallbacks(conn, master).unwrap_or_default()
     };
 
     RuntimeSettings {

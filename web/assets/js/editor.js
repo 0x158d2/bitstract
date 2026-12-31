@@ -718,22 +718,62 @@ function renderPublishOutcome(host, outcome, warnings, ai) {
         )
       : null;
 
-  let aiBlock = null;
-  if (ai && ai.configured) {
+  const renderAiBlock = (ai) => {
+    if (!ai || !ai.configured) return null;
     if (ai.checked) {
-      aiBlock = el(
+      const conflictList =
+        Array.isArray(ai.conflicts) && ai.conflicts.length
+          ? el('ul', { style: 'margin:.35rem 0 0;padding-left:1.1rem' }, ...ai.conflicts.map((c) => el('li', {}, c)))
+          : null;
+      return el(
         'div',
         { class: ai.consistent ? 'alert alert--ok' : 'alert alert--err' },
         ai.consistent
-          ? `AI: konsisten dengan artikel sebelumnya · skor kepercayaan ${ai.trust_score}`
-          : `AI: TIDAK konsisten dengan artikel sebelumnya → skor kepercayaan ${ai.trust_score}. ${ai.reason || ''}`,
+          ? `AI: konsisten dengan artikel sebelumnya · inkonsistensi ${ai.trust_score}`
+          : `AI: inkonsisten dengan artikel sebelumnya → inkonsistensi +1 (sekarang ${ai.trust_score}). ${ai.reason || ''}`,
+        conflictList,
       );
-    } else if (ai.error) {
-      aiBlock = el('div', { class: 'note' }, `Pemeriksaan AI gagal: ${ai.error}`);
-    } else if (ai.reason) {
-      aiBlock = el('div', { class: 'note' }, `AI: ${ai.reason}`);
     }
-  }
+    if (ai.error) return el('div', { class: 'note' }, `Pemeriksaan AI gagal: ${ai.error}`);
+    if (ai.reason) return el('div', { class: 'note' }, `AI: ${ai.reason}`);
+    return null;
+  };
+
+  const recheckBtn = el(
+    'button',
+    {
+      class: 'btn btn--sm btn--ghost',
+      type: 'button',
+      style: 'margin-top:.4rem',
+      on: {
+        click: async () => {
+          recheckBtn.disabled = true;
+          recheckBtn.textContent = 'Memeriksa ulang…';
+          try {
+            const fresh = await api(`/api/articles/${encodeURIComponent(outcome.slug)}/ai-check`, { method: 'POST' });
+            const next = renderAiBlock(fresh);
+            if (next) aiSlot.replaceChildren(next);
+            toast(
+              fresh.checked
+                ? fresh.consistent
+                  ? 'AI: konsisten'
+                  : 'AI: inkonsisten'
+                : 'AI belum bisa memeriksa (coba lagi sebentar)',
+              fresh.checked && !fresh.consistent ? 'err' : 'info',
+            );
+          } catch (err) {
+            toast(err.message, 'err');
+          } finally {
+            recheckBtn.disabled = false;
+            recheckBtn.textContent = 'Periksa ulang dengan AI';
+          }
+        },
+      },
+    },
+    'Periksa ulang dengan AI',
+  );
+  const aiSlot = el('div', {}, ...[renderAiBlock(ai)].filter(Boolean), recheckBtn);
+  const aiBlock = ai && ai.configured ? aiSlot : null;
 
   host.replaceChildren(
     ...[el('div', { class: 'alert alert--ok' }, `Terbit sebagai versi ${outcome.rev}`), aiBlock, warnBlock].filter(Boolean),
@@ -910,7 +950,7 @@ async function showSettings() {
     rows: 4,
     spellcheck: false,
     placeholder:
-      'https://text.pollinations.ai/openai | openai-fast\nhttps://api.groq.com/openai/v1 | llama-3.1-8b-instant | gsk_...',
+      'https://api.groq.com/openai/v1 | llama-3.1-8b-instant | gsk_...\nhttps://openrouter.ai/api/v1 | meta-llama/llama-3.3-70b-instruct:free | sk-or-...',
     'aria-label': 'Penyedia AI cadangan',
   });
   const aiCfg = cfg.ai || {};
@@ -969,7 +1009,7 @@ async function showSettings() {
             aiKey.placeholder = sa.key_set ? '•••••••• (tersimpan) — kosongkan bila tetap' : 'opsional — kosong = mode gratis tanpa key';
             aiFallbacks.value = sa.fallbacks || '';
             aiStatus.textContent = sa.enabled
-              ? 'AI aktif — memeriksa konsistensi tiap berita baru saat terbit; inkonsisten → skor kepercayaan −1.'
+              ? 'AI aktif — memeriksa konsistensi tiap berita baru saat terbit; inkonsisten → inkonsistensi +1.'
               : 'Nonaktif — isi base URL, model, dan API key untuk mengaktifkan.';
             toast('Pengaturan disimpan');
           } catch (err) {
@@ -1015,7 +1055,7 @@ async function showSettings() {
         el(
           'p',
           { class: 'note', style: 'margin-top:.5rem' },
-          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key) dan sudah punya beberapa model cadangan. Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; tidak konsisten → skor kepercayaan penulis −1. Kalau penyedia utama gagal atau kena batas, server otomatis mencoba baris cadangan berikutnya. Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
+          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; inkonsisten → nilai inkonsistensi penulis +1, konsisten → tetap 0. Kalau penyedia utama gagal atau kena batas jaringan, server otomatis mencoba baris cadangan berikutnya (pakai base URL berbeda, misalnya Groq atau OpenRouter gratis). Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
         ),
       ),
     ),

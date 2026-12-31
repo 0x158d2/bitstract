@@ -57,6 +57,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/api/articles/{slug}/history", get(article_history))
         .route("/api/articles/{slug}/publish", post(publish_article))
         .route("/api/articles/{slug}/inspect", post(inspect_article))
+        .route("/api/articles/{slug}/ai-check", post(ai_recheck))
         .route("/api/articles/{slug}/archive", post(archive_article))
         .route("/api/articles/{slug}/car", get(article_car))
         .route("/api/articles/{slug}/revisions/{cid}", get(get_revision))
@@ -557,8 +558,8 @@ async fn run_ai_check(state: &SharedState, slug: &str, head_cid: &str, author_id
         let st2 = state.clone();
         let (slug2, cid2) = (slug.to_string(), head_cid.to_string());
         tokio::spawn(async move {
-            for attempt in 1..=3 {
-                tokio::time::sleep(std::time::Duration::from_secs(46)).await;
+            for attempt in 1..=8 {
+                tokio::time::sleep(std::time::Duration::from_secs(50)).await;
                 let v2 = run_ai_check_core(&st2, &slug2, &cid2, author_id).await;
                 if v2.get("checked").and_then(|c| c.as_bool()) == Some(true) {
                     tracing::info!("retry AI #{attempt} selesai untuk {slug2}: {v2}");
@@ -666,16 +667,19 @@ async fn run_ai_check_core(
                     &used_model,
                     now,
                 );
+                // Nilai yang disimpan = jumlah temuan inkonsistensi.
+                // Inkonsisten -> +1, konsisten -> tetap (0 kalau belum pernah ada temuan).
                 if verdict.consistent {
                     db::user_trust_score(&conn, author_id).unwrap_or(0)
                 } else {
-                    db::add_trust_delta(&conn, author_id, -1).unwrap_or(0)
+                    db::add_trust_delta(&conn, author_id, 1).unwrap_or(0)
                 }
             };
             json!({
                 "configured": true,
                 "checked": true,
                 "consistent": verdict.consistent,
+                "inconsistent": !verdict.consistent,
                 "same_topic": verdict.same_topic,
                 "conflicts": verdict.conflicts,
                 "reason": verdict.reason,
@@ -701,7 +705,28 @@ async fn run_ai_check_core(
     }
 }
 
-/// Profil publik penulis: identitas + skor kepercayaan.
+/// Periksa ulang berita dengan AI secara manual (penulis atau admin).
+async fn ai_recheck(
+    State(st): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let user = require_user(&st, &headers)?;
+    let article = {
+        let conn = st.conn();
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?
+    };
+    if !can_edit(&user, &article) {
+        return Err(AppError::forbidden(
+            "hanya penulis atau admin yang boleh memeriksa berita ini",
+        ));
+    }
+    let v = run_ai_check(&st, &slug, &article.head_cid, article.author_id).await;
+    Ok(Json(v))
+}
+
+/// Profil publik penulis: identitas + jumlah temuan inkonsistensi.
 async fn penulis_profile(
     State(st): State<SharedState>,
     Path(handle): Path<String>,
@@ -1088,7 +1113,7 @@ async fn publish_article(
         db::set_article_status(&conn, &slug, "published", Some(now_secs()))?;
     }
 
-    // Pemeriksaan konsistensi AI: inkonsisten → skor kepercayaan penulis −1.
+    // Pemeriksaan konsistensi AI: inkonsisten → jumlah inkonsistensi penulis +1.
     let ai_result = run_ai_check(&st, &slug, &article.head_cid, article.author_id).await;
 
     Ok(Json(json!({ "ok": true, "publish": outcome, "ai": ai_result })).into_response())

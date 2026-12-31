@@ -270,12 +270,43 @@ pub async fn check_with_fallback(
     if providers.is_empty() {
         return Err("tidak ada penyedia AI".into());
     }
+    // Buang duplikat (base_url + model sama).
+    let mut unique: Vec<&AiConfig> = Vec::new();
+    for p in providers {
+        if !unique
+            .iter()
+            .any(|u| u.base_url == p.base_url && u.model == p.model)
+        {
+            unique.push(p);
+        }
+    }
+
     let (system, user) = build_prompts(previous, new_title, new_dek, new_tags, new_text);
     let mut errors: Vec<String> = Vec::new();
-    for (i, cfg) in providers.iter().enumerate() {
+    let mut limited_bases: Vec<String> = Vec::new();
+    let mut tried = 0usize;
+    for cfg in unique {
+        // Kalau base URL ini barusan kena batas jaringan (402/429), model lain di
+        // endpoint yang sama juga akan kena; langsung lompat ke penyedia cadangan.
+        if limited_bases
+            .iter()
+            .any(|b| b == &cfg.base_url.trim_end_matches('/').to_string())
+        {
+            continue;
+        }
+        tried += 1;
         match ask_provider(http, cfg, &system, &user).await {
-            Ok(v) => return Ok((v, cfg.model.clone(), i + 1)),
+            Ok(v) => return Ok((v, cfg.model.clone(), tried)),
             Err(e) => {
+                let lower = e.to_lowercase();
+                if lower.contains("402")
+                    || lower.contains("429")
+                    || lower.contains("free_limit")
+                    || lower.contains("rate limit")
+                    || lower.contains("too many")
+                {
+                    limited_bases.push(cfg.base_url.trim_end_matches('/').to_string());
+                }
                 errors.push(e);
                 if errors.len() >= 5 {
                     break;
