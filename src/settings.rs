@@ -30,6 +30,19 @@ pub const DEFAULT_AI_MODEL: &str = "openai";
 /// Contoh model gratis lain di endpoint default (untuk referensi admin).
 pub const DEFAULT_AI_FALLBACK_MODELS: [&str; 3] = ["openai-fast", "mistral", "openai-large"];
 
+/// Endpoint AI publik tanpa API key yang dites jalan (format OpenAI-compatible).
+/// Dipakai hanya saat mode gratis bawaan (tanpa API key) dan sebagai cadangan
+/// terakhir setelah daftar cadangan manual / env. Beberapa berupa relay komunitas,
+/// jadi kalau admin mengisi penyedia/API key sendiri, daftar ini tidak dipakai.
+pub const DEFAULT_PUBLIC_FALLBACKS: &[(&str, &str)] = &[
+    ("https://api.apisfreellm.com/v1", "free-ai"),
+    ("https://flm.stonech.at/v1", "auto"),
+    ("https://api.free.ai/v1", "auto"),
+    ("https://vireonix.ai/v1", "auto"),
+    ("https://blockrun.ai/api/v1", "nvidia/nemotron-3.5-lightning"),
+    ("https://www.grexlabs.in/api/v1", "auto:free"),
+];
+
 const STORJ_KEYS: [&str; 6] = [
     K_STORJ_ENDPOINT,
     K_STORJ_REGION,
@@ -315,6 +328,30 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
             }
         } else {
             ai_fallbacks.push(preset);
+        }
+    }
+
+    // Mode gratis bawaan (Pollinations tanpa key): tambahkan endpoint publik tanpa key
+    // sebagai cadangan, supaya kalau satu jaringan kena batas, yang lain masih jalan.
+    let free_default_primary = ai
+        .as_ref()
+        .map(|a| {
+            a.api_key.trim().is_empty()
+                && a.base_url.trim_end_matches('/') == DEFAULT_AI_BASE.trim_end_matches('/')
+        })
+        .unwrap_or(false);
+    if free_default_primary {
+        for (base, model) in DEFAULT_PUBLIC_FALLBACKS {
+            let dup = ai_fallbacks
+                .iter()
+                .any(|x| x.base_url.trim_end_matches('/') == base.trim_end_matches('/') && x.model == *model);
+            if !dup {
+                ai_fallbacks.push(AiConfig {
+                    base_url: (*base).to_string(),
+                    model: (*model).to_string(),
+                    api_key: String::new(),
+                });
+            }
         }
     }
 

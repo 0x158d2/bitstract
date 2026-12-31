@@ -1045,7 +1045,7 @@ async function showSettings() {
         el(
           'p',
           { class: 'note', style: 'margin-top:.5rem' },
-          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; inkonsisten → nilai inkonsistensi penulis +1, konsisten → tetap 0. Kalau penyedia utama gagal atau kena batas, server otomatis mencoba daftar cadangan di bawah, lalu preset dari env: GROQ_API_KEY, GEMINI_API_KEY (atau GOOGLE_API_KEY), CEREBRAS_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, POLLINATIONS_API_KEY. Daftar penyedia gratis yang sah: github.com/cheahjs/free-llm-api-resources. Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
+          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; inkonsisten → nilai inkonsistensi penulis +1, konsisten → tetap 0. Kalau penyedia utama gagal atau kena batas, server otomatis mencoba daftar cadangan di bawah, lalu preset dari env: GROQ_API_KEY, GEMINI_API_KEY (atau GOOGLE_API_KEY), CEREBRAS_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, POLLINATIONS_API_KEY. Daftar penyedia gratis yang sah: github.com/cheahjs/free-llm-api-resources. Khusus mode gratis bawaan (tanpa API key), server juga memakai beberapa endpoint publik tanpa key sebagai cadangan terakhir. Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
         ),
       ),
     ),
