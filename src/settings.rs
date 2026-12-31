@@ -125,6 +125,66 @@ fn source(conn: &Connection, key: &str) -> &'static str {
     }
 }
 
+fn env_text(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// Penyedia AI gratis populer yang otomatis aktif kalau API key-nya diisi lewat env.
+/// Bentuk API-nya OpenAI-compatible, jadi tinggal tempel ke daftar yang sama.
+/// (Daftar penyedia gratis yang direkomendasikan: github.com/cheahjs/free-llm-api-resources)
+fn env_presets() -> Vec<AiConfig> {
+    let mut out = Vec::new();
+    let mut add = |key_env: &str, base: &str, model_env: &str, model_default: &str| {
+        if let Some(key) = env_text(key_env) {
+            out.push(AiConfig {
+                base_url: base.to_string(),
+                model: env_text(model_env).unwrap_or_else(|| model_default.to_string()),
+                api_key: key,
+            });
+        }
+    };
+    add(
+        "GROQ_API_KEY",
+        "https://api.groq.com/openai/v1",
+        "GROQ_MODEL",
+        "llama-3.3-70b-versatile",
+    );
+    add(
+        "GEMINI_API_KEY",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        "GEMINI_MODEL",
+        "gemini-2.0-flash",
+    );
+    add(
+        "GOOGLE_API_KEY",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        "GEMINI_MODEL",
+        "gemini-2.0-flash",
+    );
+    add(
+        "CEREBRAS_API_KEY",
+        "https://api.cerebras.ai/v1",
+        "CEREBRAS_MODEL",
+        "llama-3.3-70b",
+    );
+    add(
+        "MISTRAL_API_KEY",
+        "https://api.mistral.ai/v1",
+        "MISTRAL_MODEL",
+        "mistral-small-latest",
+    );
+    add(
+        "OPENROUTER_API_KEY",
+        "https://openrouter.ai/api/v1",
+        "OPENROUTER_MODEL",
+        "meta-llama/llama-3.3-70b-instruct:free",
+    );
+    out
+}
+
 /// Dekripsi daftar penyedia AI cadangan yang tersimpan di DB (None = belum pernah diatur).
 fn decrypt_fallbacks(conn: &Connection, master: &[u8; 32]) -> Option<Vec<AiConfig>> {
     let sealed = get_raw(conn, K_AI_FALLBACKS)?;
@@ -201,7 +261,7 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
 
     // AI aktif secara default memakai endpoint gratis tanpa key (Pollinations).
     // K_AI_KEY berisi "" = sengaja dimatikan; terisi (sealed) = pakai key sendiri.
-    let ai = (|| -> Option<AiConfig> {
+    let mut ai = (|| -> Option<AiConfig> {
         let stored_key = get_raw(conn, K_AI_KEY);
         let api_key = match stored_key.as_deref() {
             Some(v) if v.trim().is_empty() => return None, // dimatikan lewat UI
@@ -225,13 +285,38 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
         })
     })();
 
-    // Penyedia cadangan hanya dari daftar yang diatur admin (DB). Tidak ada cadangan
-    // bawaan karena endpoint gratis yang sama berbagi kuota yang sama.
-    let ai_fallbacks = if ai.is_none() {
+    // Kunci gratis khusus Pollinations (menaikkan batas gratis) kalau diisi lewat env.
+    if let Some(a) = ai.as_mut() {
+        if a.api_key.is_empty()
+            && a.base_url.trim_end_matches('/') == DEFAULT_AI_BASE.trim_end_matches('/')
+        {
+            if let Some(k) = env_text("POLLINATIONS_API_KEY") {
+                a.api_key = k;
+            }
+        }
+    }
+
+    // Penyedia cadangan: daftar dari DB (Pengaturan) + preset gratis dari env
+    // (GROQ_API_KEY, GEMINI_API_KEY/GOOGLE_API_KEY, CEREBRAS_API_KEY, MISTRAL_API_KEY,
+    // OPENROUTER_API_KEY). Kalau base_url+model sama, versi yang punya key dipakai.
+    let mut ai_fallbacks = if ai.is_none() {
         Vec::new()
     } else {
         decrypt_fallbacks(conn, master).unwrap_or_default()
     };
+    for preset in env_presets() {
+        let same = |x: &AiConfig| {
+            x.base_url.trim_end_matches('/') == preset.base_url.trim_end_matches('/')
+                && x.model == preset.model
+        };
+        if let Some(existing) = ai_fallbacks.iter_mut().find(|x| same(x)) {
+            if existing.api_key.trim().is_empty() {
+                existing.api_key = preset.api_key.clone();
+            }
+        } else {
+            ai_fallbacks.push(preset);
+        }
+    }
 
     RuntimeSettings {
         ipfs_api,

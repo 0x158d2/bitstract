@@ -708,16 +708,6 @@ function renderPublishOutcome(host, outcome, warnings, ai) {
     ),
   );
 
-  const warnBlock =
-    warnings && warnings.length
-      ? el(
-          'div',
-          { class: 'alert', style: 'border-color:var(--warn)' },
-          `Catatan isi (${warnings.length}): ` +
-            warnings.map((w) => `[${w.level}] ${w.field}: ${w.message}`).join(' · '),
-        )
-      : null;
-
   const renderAiBlock = (ai) => {
     if (!ai || !ai.configured) return null;
     if (ai.checked) {
@@ -776,7 +766,7 @@ function renderPublishOutcome(host, outcome, warnings, ai) {
   const aiBlock = ai && ai.configured ? aiSlot : null;
 
   host.replaceChildren(
-    ...[el('div', { class: 'alert alert--ok' }, `Terbit sebagai versi ${outcome.rev}`), aiBlock, warnBlock].filter(Boolean),
+    ...[el('div', { class: 'alert alert--ok' }, `Terbit sebagai versi ${outcome.rev}`), aiBlock].filter(Boolean),
     el('div', { class: 'field' }, el('div', { class: 'field__label' }, 'Kode berita (CID)'), el('div', { class: 'field__value' }, outcome.head_cid)),
     el('div', { class: 'field' }, el('div', { class: 'field__label' }, 'Kode daftar berita'), el('div', { class: 'field__value' }, outcome.index_cid)),
     el('div', { class: 'field' }, el('div', { class: 'field__label' }, 'Berkas bukti (.car)'), el('div', { class: 'field__value' }, `${outcome.car_file} · ${(outcome.car_bytes / 1024).toFixed(1)} KB · ${outcome.blocks} blok`)),
@@ -1055,7 +1045,7 @@ async function showSettings() {
         el(
           'p',
           { class: 'note', style: 'margin-top:.5rem' },
-          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; inkonsisten → nilai inkonsistensi penulis +1, konsisten → tetap 0. Kalau penyedia utama gagal atau kena batas jaringan, server otomatis mencoba baris cadangan berikutnya (pakai base URL berbeda, misalnya Groq atau OpenRouter gratis). Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
+          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; inkonsisten → nilai inkonsistensi penulis +1, konsisten → tetap 0. Kalau penyedia utama gagal atau kena batas, server otomatis mencoba daftar cadangan di bawah, lalu preset dari env: GROQ_API_KEY, GEMINI_API_KEY (atau GOOGLE_API_KEY), CEREBRAS_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, POLLINATIONS_API_KEY. Daftar penyedia gratis yang sah: github.com/cheahjs/free-llm-api-resources. Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
         ),
       ),
     ),
