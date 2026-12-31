@@ -22,10 +22,13 @@ pub const K_STORJ_PUBLIC_BASE: &str = "storj.public_base";
 pub const K_AI_BASE: &str = "ai.base_url";
 pub const K_AI_MODEL: &str = "ai.model";
 pub const K_AI_KEY: &str = "ai.key_sealed";
+pub const K_AI_FALLBACKS: &str = "ai.fallbacks_sealed";
 
 /// Default AI gratis tanpa API key (OpenAI-compatible).
 pub const DEFAULT_AI_BASE: &str = "https://text.pollinations.ai/openai";
 pub const DEFAULT_AI_MODEL: &str = "openai";
+/// Model cadangan gratis di endpoint default, dipakai kalau model utama sibuk.
+pub const DEFAULT_AI_FALLBACK_MODELS: [&str; 3] = ["openai-fast", "mistral", "openai-large"];
 
 const STORJ_KEYS: [&str; 6] = [
     K_STORJ_ENDPOINT,
@@ -46,6 +49,8 @@ pub struct RuntimeSettings {
     pub storj_public_base: Option<String>,
     /// Pemeriksa konsistensi AI (OpenAI-compatible). None = belum diatur.
     pub ai: Option<AiConfig>,
+    /// Penyedia cadangan berurutan: kalau penyedia utama gagal, dicoba satu per satu.
+    pub ai_fallbacks: Vec<AiConfig>,
 }
 
 #[derive(Clone, Debug)]
@@ -61,6 +66,8 @@ pub struct AiForm {
     pub model: String,
     /// Kosong = pertahankan key yang tersimpan.
     pub api_key: String,
+    /// Daftar penyedia cadangan, satu per baris: `base_url | model | api_key` (key opsional).
+    pub fallbacks: String,
 }
 
 #[derive(Clone, Debug)]
@@ -116,6 +123,38 @@ fn source(conn: &Connection, key: &str) -> &'static str {
         Some(_) => "database",
         None => "env",
     }
+}
+
+/// Dekripsi daftar penyedia AI cadangan yang tersimpan di DB (None = belum pernah diatur).
+fn decrypt_fallbacks(conn: &Connection, master: &[u8; 32]) -> Option<Vec<AiConfig>> {
+    let sealed = get_raw(conn, K_AI_FALLBACKS)?;
+    if sealed.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let blob = hex::decode(sealed.trim()).ok()?;
+    let raw = crypto::open(master, &blob).ok()?;
+    let list: Vec<Value> = serde_json::from_slice(&raw).ok()?;
+    Some(
+        list.iter()
+            .filter_map(|v| {
+                let base_url = v.get("base_url")?.as_str()?.trim().to_string();
+                let model = v.get("model")?.as_str()?.trim().to_string();
+                let api_key = v
+                    .get("api_key")
+                    .and_then(|k| k.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if base_url.is_empty() || model.is_empty() {
+                    return None;
+                }
+                Some(AiConfig {
+                    base_url,
+                    model,
+                    api_key,
+                })
+            })
+            .collect(),
+    )
 }
 
 // --- muat setelan efektif ---------------------------------------------------
@@ -186,12 +225,39 @@ pub fn load(conn: &Connection, master: &[u8; 32], cfg: &Config) -> RuntimeSettin
         })
     })();
 
+    // Penyedia cadangan: dari DB kalau pernah diatur; kalau belum dan memakai
+    // endpoint gratis bawaan, pakai beberapa model gratis lain sebagai cadangan.
+    let ai_fallbacks = if ai.is_none() {
+        Vec::new()
+    } else if let Some(stored) = decrypt_fallbacks(conn, master) {
+        stored
+    } else {
+        match ai.as_ref() {
+            Some(a)
+                if a.api_key.is_empty()
+                    && a.base_url.trim_end_matches('/') == DEFAULT_AI_BASE.trim_end_matches('/') =>
+            {
+                DEFAULT_AI_FALLBACK_MODELS
+                    .iter()
+                    .filter(|m| **m != a.model)
+                    .map(|m| AiConfig {
+                        base_url: a.base_url.clone(),
+                        model: (*m).to_string(),
+                        api_key: String::new(),
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    };
+
     RuntimeSettings {
         ipfs_api,
         ipfs_gateway,
         storj,
         storj_public_base,
         ai,
+        ai_fallbacks,
     }
 }
 
@@ -219,6 +285,52 @@ pub fn save_ai(
     if !key.is_empty() {
         let sealed = crypto::seal(master, key.as_bytes())?;
         set_raw(conn, K_AI_KEY, &hex::encode(sealed), now).map_err(|e| e.to_string())?;
+    }
+
+    // Penyedia cadangan (satu per baris: base_url | model | api_key).
+    let old_list = decrypt_fallbacks(conn, master).unwrap_or_default();
+    let mut list: Vec<Value> = Vec::new();
+    for line in form
+        .fallbacks
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
+        let parts: Vec<&str> = line.split('|').map(|p| p.trim()).collect();
+        if parts.len() < 2 || parts.len() > 3 {
+            return Err(format!(
+                "baris penyedia cadangan harus berformat: base_url | model | api_key (key opsional): {line}"
+            ));
+        }
+        let base = parts[0];
+        let model_fb = parts[1];
+        if !valid_http_url(base) {
+            return Err(format!("base URL penyedia cadangan tidak valid: {base}"));
+        }
+        if model_fb.is_empty() {
+            return Err(format!("model penyedia cadangan wajib diisi: {line}"));
+        }
+        let mut fb_key = parts.get(2).copied().unwrap_or("").to_string();
+        if fb_key.is_empty() {
+            if let Some(prev) = old_list
+                .iter()
+                .find(|o| o.base_url == base && o.model == model_fb)
+            {
+                fb_key = prev.api_key.clone();
+            }
+        }
+        list.push(json!({ "base_url": base, "model": model_fb, "api_key": fb_key }));
+    }
+    if list.is_empty() {
+        conn.execute("DELETE FROM settings WHERE k = ?1", params![K_AI_FALLBACKS])
+            .map_err(|e| e.to_string())?;
+    } else {
+        if list.len() > 25 {
+            return Err("maksimal 25 penyedia cadangan".into());
+        }
+        let text = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+        let sealed = crypto::seal(master, text.as_bytes())?;
+        set_raw(conn, K_AI_FALLBACKS, &hex::encode(sealed), now).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -347,6 +459,13 @@ pub fn admin_json(conn: &Connection, master: &[u8; 32], cfg: &Config) -> Value {
                 Some(_) => "api key tersimpan",
                 None => "dimatikan",
             },
+            "fallbacks": rt
+                .ai_fallbacks
+                .iter()
+                .map(|f| format!("{} | {}", f.base_url, f.model))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            "fallbacks_count": rt.ai_fallbacks.len(),
         },
     })
 }

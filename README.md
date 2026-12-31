@@ -233,11 +233,15 @@ Catatan: server menerima principal dari browser. Verifikasi rantai delegasi Inte
 
 Diatur di Pengaturan, bagian AI pemeriksa konsistensi (Base URL OpenAI-compatible, model, API key). Defaultnya pakai endpoint gratis tanpa API key, bisa diganti atau dimatikan. Waktu berita terbit, server membandingkan isinya dengan maksimal 3 berita terbit sebelumnya dari penulis yang sama, dan model diminta jawab `{consistent, reason}`. Kalau nggak konsisten, skor kepercayaan penulis turun 1. Tiap pemeriksaan dicatat di tabel `ai_checks`.
 
+Supaya hemat dan fokus, artikel sebelumnya disaring dulu berdasarkan irisan kata kunci (judul, dek, tag), lalu model diminta mencari pertentangan fakta saja (angka, tanggal, nama, jabatan, sikap) dan mengabaikan berita yang topiknya beda. Kalau penyedia AI utama gagal atau kena batas, server otomatis pindah ke daftar penyedia cadangan (bisa diatur di Pengaturan, satu baris `base_url | model | api_key`).
+
 Skor kepercayaan tampil sebagai tag di tiap berita (`kepercayaan 0`, `kepercayaan -1`, dan seterusnya): di beranda, halaman baca, "Baca berikutnya", profil `/penulis/:handle`, dan kartu info simpul di graf. Datanya ada di `author.trust_score` di API artikel, `author_trust` di feed, dan `trust_score` di profil penulis serta `/api/auth/me`.
 
 ## Keamanan dan batasan
 
-- Konten di DAG publik nggak bisa ditarik beneran. Hapus artinya menarik dari indeks (`status = archived`) dan bangun ulang node indeks. Blok lama tetap ada di IPFS atau Storj dan tetap valid secara kriptografis. Ini konsekuensi desain, bukan bug.
+- Konten di DAG publik nggak bisa ditarik beneran. Arsipkan artinya menarik dari indeks (`status = archived`) dan bangun ulang node indeks. Blok lama tetap ada di IPFS atau Storj dan tetap valid secara kriptografis. Ini konsekuensi desain, bukan bug.
+- Admin bisa **Hapus permanen** berita dari Meja Redaksi: baris database, revisi, berkas `.car`, dan blok yang tidak dipakai berita lain dibuang, pin Kubo dilepas, indeks dibangun ulang. Salinan yang sudah tersebar di IPFS publik tetap tidak bisa ditarik.
+- Setiap publish menjalankan pembersihan blok lokal otomatis (blok indeks lama dan blok yatim dibuang), jadi storage tidak menumpuk.
 - Kunci privat penulis disimpan terenkripsi XChaCha20-Poly1305 pakai kunci master server. Server yang dibobol masih bisa tanda tangan atas nama penulis. Kalau butuh model ancaman lebih tinggi, perlu tanda tangan di sisi klien (masih di roadmap).
 - Cookie sesi `HttpOnly; SameSite=Lax`, plus `Secure` kalau lewat HTTPS. Belum ada rate limit atau CSRF token eksplisit, kalau perlu taruh di depan proxy.
 - `rusqlite` jalan di dalam `Mutex<Connection>`. Cukup buat satu node redaksi.

@@ -1,5 +1,13 @@
-//! Pemeriksa konsistensi berita dengan AI (endpoint OpenAI-compatible: OpenAI, dll).
-//! Berita baru dibandingkan dengan berita-berita sebelumnya milik penulis yang sama.
+//! Pemeriksa konsistensi berita dengan AI (endpoint OpenAI-compatible).
+//!
+//! Strategi supaya efisien dan tahan gangguan:
+//!   1. Artikel sebelumnya disaring dulu berdasarkan irisan kata kunci (judul, dek, tag)
+//!      supaya yang dikirim ke model hanya berita yang topiknya benar-benar relevan.
+//!   2. Prompt dibuat tegas: hanya mencari pertentangan fakta (angka, tanggal, nama,
+//!      jabatan, sikap), mengabaikan topik berbeda dan perbedaan gaya.
+//!   3. Penyedia AI dicoba berurutan (utama lalu cadangan). Kalau satu gagal/dibatasi,
+//!      otomatis pindah ke penyedia berikutnya.
+//!
 //! Bila model menilai TIDAK konsisten, skor kepercayaan penulis dikurangi 1.
 
 use std::time::Duration;
@@ -10,7 +18,9 @@ use crate::settings::AiConfig;
 
 pub struct Verdict {
     pub consistent: bool,
+    pub same_topic: bool,
     pub reason: String,
+    pub conflicts: Vec<String>,
 }
 
 fn truncate(s: &str, max: usize) -> String {
@@ -45,32 +55,124 @@ pub fn blocks_text(body: &Value) -> String {
     out
 }
 
-/// Tanya model AI apakah artikel baru konsisten dengan artikel-artikel sebelumnya.
-pub async fn check_consistency(
-    http: &reqwest::Client,
-    cfg: &AiConfig,
+const STOPWORDS: &[&str] = &[
+    "yang", "dan", "di", "ke", "dari", "untuk", "pada", "dalam", "dengan", "itu", "ini", "akan",
+    "tidak", "juga", "atau", "karena", "sebagai", "oleh", "telah", "sudah", "lebih", "masih",
+    "bisa", "dapat", "harus", "ada", "adalah", "seperti", "sampai", "hingga", "para", "sebuah",
+    "the", "and", "for", "with", "that", "this", "from", "have", "will", "are", "was", "not",
+];
+
+fn keywords(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in text.chars() {
+        if ch.is_alphanumeric() {
+            cur.extend(ch.to_lowercase());
+        } else if !cur.is_empty() {
+            if cur.chars().count() >= 4 && !STOPWORDS.contains(&cur.as_str()) && !out.contains(&cur) {
+                out.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+    }
+    if cur.chars().count() >= 4 && !STOPWORDS.contains(&cur.as_str()) && !out.contains(&cur) {
+        out.push(cur);
+    }
+    out
+}
+
+/// Pilih artikel sebelumnya yang topiknya beririsan dengan artikel baru.
+/// `previous` = daftar (judul, teks lengkap). Urutan hasil: skor irisan tertinggi.
+/// Kalau tidak ada yang beririsan, ambil `max` artikel terbaru sebagai jaring pengaman.
+pub fn select_relevant(
+    new_title: &str,
+    new_dek: &str,
+    new_tags: &[String],
+    previous: &[(String, String)],
+    max: usize,
+) -> Vec<(String, String)> {
+    if previous.is_empty() || max == 0 {
+        return Vec::new();
+    }
+    let mut new_kw = keywords(new_title);
+    new_kw.extend(keywords(new_dek));
+    for t in new_tags {
+        new_kw.extend(keywords(t));
+    }
+    new_kw.sort();
+    new_kw.dedup();
+
+    let mut scored: Vec<(usize, usize, (String, String))> = previous
+        .iter()
+        .enumerate()
+        .map(|(idx, (title, text))| {
+            // Cukup judul + potongan awal teks supaya cepat.
+            let sample: String = format!("{} {}", title, text.chars().take(400).collect::<String>());
+            let prev_kw = keywords(&sample);
+            let overlap = prev_kw.iter().filter(|k| new_kw.contains(k)).count();
+            (overlap, idx, (title.clone(), text.clone()))
+        })
+        .collect();
+
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let picked: Vec<(String, String)> = scored
+        .iter()
+        .filter(|(score, _, _)| *score > 0)
+        .take(max)
+        .map(|(_, _, item)| item.clone())
+        .collect();
+    if !picked.is_empty() {
+        return picked;
+    }
+    previous.iter().take(max).cloned().collect()
+}
+
+fn build_prompts(
     previous: &[(String, String)],
     new_title: &str,
+    new_dek: &str,
+    new_tags: &[String],
     new_text: &str,
-) -> Result<Verdict, String> {
+) -> (String, String) {
+    let system = "Kamu pemeriksa konsistensi untuk kantor berita. Tugasmu HANYA mencari pertentangan fakta antara ARTIKEL BARU dan ARTIKEL SEBELUMNYA milik penulis yang sama.\n\
+Aturan:\n\
+1. Bandingkan hanya topik/entitas yang sama (tokoh, lembaga, negara, angka, tanggal, peristiwa).\n\
+2. Abaikan perbedaan gaya, opini, atau berita yang topiknya berbeda. Kalau topik tidak beririsan, isi same_topic=false dan consistent=true.\n\
+3. Tandai consistent=false HANYA bila ada klaim baru yang bertentangan langsung dengan klaim lama (angka, waktu, nama, jabatan, sikap/posisi). Tambahan informasi baru yang tidak bertentangan tetap consistent=true.\n\
+4. Jawab HANYA satu objek JSON valid tanpa teks lain, format: {\"same_topic\": true|false, \"consistent\": true|false, \"conflicts\": [\"klaim baru ... bertentangan dengan klaim lama ...\"], \"reason\": \"satu kalimat singkat Bahasa Indonesia\"}.";
+
     let mut ctx = String::new();
     for (i, (title, text)) in previous.iter().enumerate() {
         ctx.push_str(&format!(
-            "[Artikel {}] {}\n{}\n\n",
+            "[{}] {}\n{}\n\n",
             i + 1,
             title,
-            truncate(text, 1200)
+            truncate(text, 800)
         ));
     }
-
-    let system = "Kamu adalah pemeriksa konsistensi berita. Tugasmu membandingkan artikel baru seorang penulis dengan artikel-artikel yang pernah ia tulis sebelumnya. Tandai TIDAK KONSISTEN (consistent=false) hanya jika ada klaim, angka, fakta, atau sikap yang bertentangan secara nyata dengan artikel sebelumnya. Jawab HANYA satu objek JSON valid tanpa teks lain: {\"consistent\": true atau false, \"reason\": \"alasan singkat dalam bahasa Indonesia\"}.";
+    let tags = if new_tags.is_empty() {
+        "-".to_string()
+    } else {
+        new_tags.join(", ")
+    };
     let user = format!(
-        "Artikel-artikel sebelumnya:\n{}\nArtikel baru berjudul: {}\n{}\n\nApakah artikel baru konsisten dengan artikel-artikel sebelumnya?",
-        if ctx.is_empty() { "(tidak ada)" } else { ctx.as_str() },
+        "ARTIKEL BARU\nJudul: {}\nDek: {}\nTag: {}\nTeks: {}\n\nARTIKEL SEBELUMNYA (paling relevan)\n{}Apakah artikel baru konsisten dengan artikel-artikel sebelumnya?",
         new_title,
-        truncate(new_text, 1600)
+        truncate(new_dek, 300),
+        tags,
+        truncate(new_text, 1500),
+        if ctx.is_empty() { "(tidak ada)\n" } else { ctx.as_str() }
     );
+    (system.to_string(), user)
+}
 
+async fn ask_provider(
+    http: &reqwest::Client,
+    cfg: &AiConfig,
+    system: &str,
+    user: &str,
+) -> Result<Verdict, String> {
     let url = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
     let body = json!({
         "model": cfg.model,
@@ -81,27 +183,28 @@ pub async fn check_consistency(
         ]
     });
 
-    let mut req = http.post(&url).json(&body).timeout(Duration::from_secs(60));
+    let mut req = http.post(&url).json(&body).timeout(Duration::from_secs(45));
     if !cfg.api_key.trim().is_empty() {
         req = req.bearer_auth(cfg.api_key.trim());
     }
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("AI tidak bisa dihubungi: {e}"))?;
+        .map_err(|e| format!("{}: tidak bisa dihubungi ({e})", cfg.model))?;
 
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
         return Err(format!(
-            "AI membalas HTTP {}: {}",
+            "{}: HTTP {} ({})",
+            cfg.model,
             status.as_u16(),
-            text.chars().take(200).collect::<String>()
+            text.chars().take(160).collect::<String>()
         ));
     }
 
     let parsed_resp: Value =
-        serde_json::from_str(&text).map_err(|e| format!("respons AI bukan JSON: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("{}: respons bukan JSON ({e})", cfg.model))?;
     let content = parsed_resp
         .get("choices")
         .and_then(|c| c.get(0))
@@ -112,22 +215,123 @@ pub async fn check_consistency(
 
     let (Some(s), Some(e)) = (content.find('{'), content.rfind('}')) else {
         return Err(format!(
-            "AI tidak mengembalikan JSON: {}",
-            content.chars().take(200).collect::<String>()
+            "{}: tidak mengembalikan JSON ({})",
+            cfg.model,
+            content.chars().take(120).collect::<String>()
         ));
     };
-    let parsed: Value =
-        serde_json::from_str(&content[s..=e]).map_err(|e| format!("JSON AI tidak valid: {e}"))?;
+    let parsed: Value = serde_json::from_str(&content[s..=e])
+        .map_err(|e| format!("{}: JSON tidak valid ({e})", cfg.model))?;
     let consistent = parsed
         .get("consistent")
         .and_then(|v| v.as_bool())
-        .ok_or("JSON AI tanpa field consistent")?;
+        .ok_or_else(|| format!("{}: JSON tanpa field consistent", cfg.model))?;
+    let same_topic = parsed
+        .get("same_topic")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let reason = parsed
         .get("reason")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .trim()
         .to_string();
+    let conflicts = parsed
+        .get("conflicts")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|c| c.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .take(4)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
 
-    Ok(Verdict { consistent, reason })
+    Ok(Verdict {
+        consistent,
+        same_topic,
+        reason,
+        conflicts,
+    })
+}
+
+/// Tanya penyedia AI berurutan (utama lalu cadangan) sampai ada yang menjawab.
+/// Mengembalikan `(verdict, model yang menjawab, jumlah penyedia yang dicoba)`.
+pub async fn check_with_fallback(
+    http: &reqwest::Client,
+    providers: &[AiConfig],
+    previous: &[(String, String)],
+    new_title: &str,
+    new_dek: &str,
+    new_tags: &[String],
+    new_text: &str,
+) -> Result<(Verdict, String, usize), String> {
+    if providers.is_empty() {
+        return Err("tidak ada penyedia AI".into());
+    }
+    let (system, user) = build_prompts(previous, new_title, new_dek, new_tags, new_text);
+    let mut errors: Vec<String> = Vec::new();
+    for (i, cfg) in providers.iter().enumerate() {
+        match ask_provider(http, cfg, &system, &user).await {
+            Ok(v) => return Ok((v, cfg.model.clone(), i + 1)),
+            Err(e) => {
+                errors.push(e);
+                if errors.len() >= 5 {
+                    break;
+                }
+            }
+        }
+    }
+    Err(errors.join(" | "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_only_related_previous_articles() {
+        let prev = vec![
+            (
+                "Harga Bitcoin naik tajam".to_string(),
+                "Bitcoin dan pasar kripto menguat di bursa.".to_string(),
+            ),
+            (
+                "Resep nasi goreng rumahan".to_string(),
+                "Cara memasak nasi goreng dengan telur.".to_string(),
+            ),
+        ];
+        let picked = select_relevant(
+            "Bitcoin tembus rekor baru",
+            "Pasar kripto kembali menguat.",
+            &[],
+            &prev,
+            3,
+        );
+        assert_eq!(picked.len(), 1);
+        assert!(picked[0].0.contains("Bitcoin"));
+    }
+
+    #[test]
+    fn falls_back_to_latest_when_no_overlap() {
+        let prev = vec![
+            ("Berita ekonomi".to_string(), "Inflasi naik.".to_string()),
+            ("Berita olahraga".to_string(), "Tim nasional menang.".to_string()),
+        ];
+        let picked = select_relevant("Crypto", "Aset digital", &[], &prev, 2);
+        assert_eq!(picked.len(), 2);
+        // Tanpa irisan, urutan asli (terbaru dulu dari DB) dipertahankan.
+        assert_eq!(picked[0].0, "Berita ekonomi");
+    }
+
+    #[test]
+    fn prompts_contain_rubric_and_new_article() {
+        let prev = vec![("Lama".to_string(), "Isi lama".to_string())];
+        let (system, user) = build_prompts(&prev, "Baru", "Dek baru", &["AI".to_string()], "Isi baru");
+        assert!(system.contains("same_topic"));
+        assert!(user.contains("ARTIKEL BARU"));
+        assert!(user.contains("Judul: Baru"));
+        assert!(user.contains("[1] Lama"));
+    }
 }

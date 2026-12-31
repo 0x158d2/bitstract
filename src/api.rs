@@ -580,7 +580,7 @@ async fn run_ai_check_core(
         let conn = state.conn();
         settings::load(&conn, &state.cfg.master_key, &state.cfg)
     };
-    let Some(ai_cfg) = rt.ai else {
+    let Some(ai_cfg) = rt.ai.clone() else {
         return json!({ "configured": false });
     };
 
@@ -600,7 +600,7 @@ async fn run_ai_check_core(
 
     let prev_rows = {
         let conn = state.conn();
-        db::author_previous_articles(&conn, author_id, slug, 3).unwrap_or_default()
+        db::author_previous_articles(&conn, author_id, slug, 8).unwrap_or_default()
     };
     if prev_rows.is_empty() {
         return json!({ "configured": true, "checked": false, "reason": "belum ada artikel sebelumnya untuk dibandingkan" });
@@ -621,8 +621,38 @@ async fn run_ai_check_core(
         return json!({ "configured": true, "checked": false, "reason": "artikel sebelumnya tidak tersedia" });
     }
 
-    match ai::check_consistency(&state.http, &ai_cfg, &previous, &new_doc.title, &new_text).await {
-        Ok(verdict) => {
+    // Hanya kirim artikel yang topiknya beririsan: prompt lebih ringkas, hasil lebih fokus.
+    let relevant = ai::select_relevant(
+        &new_doc.title,
+        &new_doc.dek,
+        &new_doc.tags,
+        &previous,
+        3,
+    );
+    if relevant.is_empty() {
+        return json!({
+            "configured": true,
+            "checked": false,
+            "reason": "tidak ada artikel sebelumnya yang topiknya beririsan"
+        });
+    }
+
+    // Penyedia utama lalu cadangan (kalau yang satu gagal, pindah ke berikutnya).
+    let mut providers: Vec<settings::AiConfig> = vec![ai_cfg.clone()];
+    providers.extend(rt.ai_fallbacks.iter().cloned());
+
+    match ai::check_with_fallback(
+        &state.http,
+        &providers,
+        &relevant,
+        &new_doc.title,
+        &new_doc.dek,
+        &new_doc.tags,
+        &new_text,
+    )
+    .await
+    {
+        Ok((verdict, used_model, tried)) => {
             let now = now_secs();
             let trust = {
                 let conn = state.conn();
@@ -633,7 +663,7 @@ async fn run_ai_check_core(
                     author_id,
                     verdict.consistent,
                     &verdict.reason,
-                    &ai_cfg.model,
+                    &used_model,
                     now,
                 );
                 if verdict.consistent {
@@ -646,9 +676,13 @@ async fn run_ai_check_core(
                 "configured": true,
                 "checked": true,
                 "consistent": verdict.consistent,
+                "same_topic": verdict.same_topic,
+                "conflicts": verdict.conflicts,
                 "reason": verdict.reason,
                 "trust_score": trust,
-                "model": ai_cfg.model,
+                "model": used_model,
+                "providers_tried": tried,
+                "compared": relevant.len(),
             })
         }
         Err(e) => {
@@ -658,7 +692,7 @@ async fn run_ai_check_core(
                     "configured": true,
                     "checked": false,
                     "retrying": true,
-                    "error": "AI gratis sedang dibatasi (maks 1 permintaan/45 detik) — pemeriksaan diulang otomatis di latar belakang."
+                    "error": "Semua penyedia AI sedang dibatasi — pemeriksaan diulang otomatis di latar belakang."
                 })
             } else {
                 json!({ "configured": true, "checked": false, "error": e })
@@ -1116,6 +1150,8 @@ struct AiReq {
     model: String,
     #[serde(default)]
     api_key: String,
+    #[serde(default)]
+    fallbacks: String,
 }
 
 #[derive(Deserialize)]
@@ -1172,6 +1208,7 @@ async fn admin_put_settings(
                 base_url: ai_req.base_url,
                 model: ai_req.model,
                 api_key: ai_req.api_key,
+                fallbacks: ai_req.fallbacks,
             };
             settings::save_ai(&conn, &st.cfg.master_key, &ai_form, now).map_err(AppError::bad)?;
         }
@@ -1407,21 +1444,82 @@ async fn delete_article(
     State(st): State<SharedState>,
     headers: HeaderMap,
     Path(slug): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult<Json<Value>> {
     let _admin = require_admin(&st, &headers)?;
+    let purge = matches!(
+        q.get("purge").map(|s| s.as_str()),
+        Some("1") | Some("true")
+    );
+
+    if !purge {
+        // Penghapusan lunak (default): tarik dari indeks, blok & riwayat tetap tersimpan.
+        {
+            let conn = st.conn();
+            db::get_article(&conn, &slug)?
+                .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+            db::set_article_status(&conn, &slug, "archived", None)?;
+        }
+        let (index_cid, _, _) = publish::rebuild_index(&st, None).map_err(AppError::internal)?;
+        {
+            let conn = st.conn();
+            let _ = db::insert_index_head(&conn, &index_cid.to_string(), now_secs());
+        }
+        return Ok(Json(json!({
+            "ok": true,
+            "status": "archived",
+            "index_cid": index_cid.to_string(),
+        })));
+    }
+
+    // Hapus permanen (admin): buang baris DB, berkas CAR, blok yang tak terpakai, lepas pin Kubo.
+    let removed_cids: Vec<String> = {
+        let conn = st.conn();
+        db::get_article(&conn, &slug)?
+            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
+        let revs = db::list_revisions(&conn, &slug)?;
+        db::delete_article_rows(&conn, &slug)?;
+        revs.into_iter().map(|r| r.cid).collect()
+    };
+
+    let (index_cid, _, _) = publish::rebuild_index(&st, None).map_err(AppError::internal)?;
     {
         let conn = st.conn();
-        let article = db::get_article(&conn, &slug)?
-            .ok_or_else(|| AppError::not_found("berita tidak ditemukan"))?;
-        let _ = article;
-        // Penghapusan bersifat lunak: konten sudah tersebar di DAG publik dan tidak bisa ditarik,
-        // jadi yang dilakukan adalah menariknya dari indeks.
-        db::set_article_status(&conn, &slug, "archived", None)?;
+        let _ = db::insert_index_head(&conn, &index_cid.to_string(), now_secs());
     }
-    let (index_cid, _, _) = publish::rebuild_index(&st, None).map_err(AppError::internal)?;
-    Ok(Json(
-        json!({ "ok": true, "status": "archived", "index_cid": index_cid.to_string() }),
-    ))
+    let removed_blocks = publish::gc_unreferenced(&st).map_err(AppError::internal)?;
+
+    // Berkas CAR milik slug ini.
+    let mut car_removed = 0usize;
+    if let Ok(entries) = std::fs::read_dir(st.cfg.car_dir()) {
+        let prefix = format!("{slug}-");
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with(&prefix) && name.ends_with(".car") && std::fs::remove_file(e.path()).is_ok()
+            {
+                car_removed += 1;
+            }
+        }
+    }
+
+    // Lepas pin Kubo (best-effort; kalau Kubo tidak jalan, abaikan).
+    let ipfs_api = {
+        let conn = st.conn();
+        settings::load(&conn, &st.cfg.master_key, &st.cfg).ipfs_api
+    };
+    for cid in &removed_cids {
+        let _ = crate::ipfs::pin_rm(&st.http, &ipfs_api, cid).await;
+    }
+
+    Ok(Json(json!({
+        "ok": true,
+        "purged": true,
+        "slug": slug,
+        "revisions_removed": removed_cids.len(),
+        "blocks_removed": removed_blocks,
+        "car_files_removed": car_removed,
+        "index_cid": index_cid.to_string(),
+    })))
 }
 
 async fn article_history(

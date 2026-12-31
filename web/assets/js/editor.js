@@ -133,6 +133,9 @@ async function showArticles() {
           item.status !== 'archived'
             ? el('button', { class: 'btn btn--sm btn--ghost', type: 'button', on: { click: () => archive(item.slug) } }, 'Arsipkan')
             : null,
+          site.me && site.me.role === 'admin'
+            ? el('button', { class: 'btn btn--sm btn--ghost', type: 'button', title: 'Hapus permanen dari server', on: { click: () => purgeArticle(item.slug, item.title) } }, 'Hapus')
+            : null,
         ),
       ),
     ),
@@ -165,6 +168,22 @@ async function publishFromList(slug) {
   await openEditor(slug);
   if (state.publishOut && state.editing && state.editing.slug === slug) {
     await openPublishGate(state.publishOut, state.refreshMeta);
+  }
+}
+
+async function purgeArticle(slug, title) {
+  const ok = confirm(
+    `Hapus permanen “${title}”?\n\n` +
+      'Berita, semua versi, berkas .car, dan blok yang tidak dipakai berita lain akan dibuang dari server ini. ' +
+      'Salinan yang sudah tersebar di IPFS publik tidak bisa ditarik.',
+  );
+  if (!ok) return;
+  try {
+    const res = await api(`/api/articles/${encodeURIComponent(slug)}?purge=1`, { method: 'DELETE' });
+    toast(`Dihapus permanen: ${res.revisions_removed} versi, ${res.blocks_removed} blok, ${res.car_files_removed} berkas CAR`);
+    await showArticles();
+  } catch (err) {
+    toast(err.message, 'err');
   }
 }
 
@@ -325,8 +344,12 @@ async function openEditor(slug) {
       type: 'button',
       on: {
         click: async () => {
-          const saved = await saveDraft({ titleInput, dekInput, sectionInput, tagsInput });
-          if (!saved) return;
+          // Hanya simpan kalau berita baru atau isinya memang berubah,
+          // supaya tidak bikin versi kosong tiap kali tombol Terbitkan ditekan.
+          if (!state.editing.slug || state.dirty) {
+            const saved = await saveDraft({ titleInput, dekInput, sectionInput, tagsInput });
+            if (!saved) return;
+          }
           publishBtn.disabled = true;
           try {
             await openPublishGate(publishOut, refreshMeta);
@@ -882,10 +905,19 @@ async function showSettings() {
   const aiModel = el('input', { class: 'input mono', type: 'text', placeholder: 'gpt-4o-mini', spellcheck: false });
   const aiKey = el('input', { class: 'input mono', type: 'password', placeholder: 'sk-…', autocomplete: 'off' });
   const aiStatus = el('p', { class: 'note' });
+  const aiFallbacks = el('textarea', {
+    class: 'textarea mono',
+    rows: 4,
+    spellcheck: false,
+    placeholder:
+      'https://text.pollinations.ai/openai | openai-fast\nhttps://api.groq.com/openai/v1 | llama-3.1-8b-instant | gsk_...',
+    'aria-label': 'Penyedia AI cadangan',
+  });
   const aiCfg = cfg.ai || {};
   aiBase.value = aiCfg.base_url || '';
   aiModel.value = aiCfg.model || '';
   aiKey.value = '';
+  aiFallbacks.value = aiCfg.fallbacks || '';
   aiKey.placeholder = aiCfg.key_set ? '•••••••• (tersimpan) — kosongkan bila tetap' : 'opsional — kosong = mode gratis tanpa key';
   aiStatus.textContent = aiCfg.enabled
     ? `AI aktif (${aiCfg.mode || 'aktif'}) — memeriksa konsistensi tiap berita baru saat terbit; inkonsisten → skor kepercayaan −1.`
@@ -924,7 +956,7 @@ async function showSettings() {
               method: 'PUT',
               body: {
                 ipfs: { api: ipfsApi.value.trim(), gateway: ipfsGw.value.trim() },
-                ai: { base_url: aiBase.value.trim(), model: aiModel.value.trim(), api_key: aiKey.value },
+                ai: { base_url: aiBase.value.trim(), model: aiModel.value.trim(), api_key: aiKey.value, fallbacks: aiFallbacks.value },
               },
             });
             ipfsApi.value = saved.ipfs.api || '';
@@ -935,6 +967,7 @@ async function showSettings() {
             aiModel.value = sa.model || aiModel.value.trim();
             aiKey.value = '';
             aiKey.placeholder = sa.key_set ? '•••••••• (tersimpan) — kosongkan bila tetap' : 'opsional — kosong = mode gratis tanpa key';
+            aiFallbacks.value = sa.fallbacks || '';
             aiStatus.textContent = sa.enabled
               ? 'AI aktif — memeriksa konsistensi tiap berita baru saat terbit; inkonsisten → skor kepercayaan −1.'
               : 'Nonaktif — isi base URL, model, dan API key untuk mengaktifkan.';
@@ -977,11 +1010,12 @@ async function showSettings() {
         field('Base URL (OpenAI-compatible)', aiBase),
         field('Model', aiModel),
         field('API key', aiKey),
+        field('Penyedia cadangan (satu per baris: base_url | model | api_key)', aiFallbacks),
         aiStatus,
         el(
           'p',
           { class: 'note', style: 'margin-top:.5rem' },
-          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key). Saat berita terbit, AI membandingkan isinya dengan artikel sebelumnya milik penulis yang sama: tidak konsisten → skor kepercayaan penulis −1, konsisten → tetap. Untuk memakai OpenAI/provider lain, isi Base URL, Model, dan API key. Kosongkan ketiga kolom lalu Simpan untuk menonaktifkan.',
+          'AI aktif otomatis tanpa setelan (mode gratis, tanpa API key) dan sudah punya beberapa model cadangan. Saat berita terbit, hanya artikel sebelumnya yang topiknya beririsan yang dibandingkan; tidak konsisten → skor kepercayaan penulis −1. Kalau penyedia utama gagal atau kena batas, server otomatis mencoba baris cadangan berikutnya. Kosongkan Base URL, Model, dan API key lalu Simpan untuk menonaktifkan.',
         ),
       ),
     ),

@@ -68,6 +68,23 @@ pub fn rebuild_index(
     Ok((index_cid, index_bytes, entries.len()))
 }
 
+/// Bersihkan blok lokal yang tidak dirujuk lagi oleh revisi artikel mana pun
+/// atau oleh node indeks terakhir (mis. blok indeks lama, sisa berita yang dihapus).
+pub fn gc_unreferenced(state: &AppState) -> Result<usize, String> {
+    let keep: std::collections::HashSet<String> = {
+        let conn = state.conn();
+        let mut set: std::collections::HashSet<String> = db::all_revision_cids(&conn)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
+        if let Ok(Some(idx)) = db::latest_index_head(&conn) {
+            set.insert(idx);
+        }
+        set
+    };
+    state.store.gc(&keep).map_err(|e| e.to_string())
+}
+
 /// Terbitkan berita: ekspor CAR, unggah ke Storj/IPFS, perbarui indeks.
 pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutcome, String> {
     let now = now_secs();
@@ -256,6 +273,11 @@ pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutc
         status: "ok".into(),
         detail,
     });
+
+    // Bersihkan blok lokal yang sudah tidak dirujuk (hemat ruang dalam jangka panjang).
+    if let Err(e) = gc_unreferenced(state) {
+        tracing::warn!("GC blok lokal gagal: {e}");
+    }
 
     Ok(PublishOutcome {
         slug: slug.to_string(),

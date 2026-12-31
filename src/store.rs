@@ -100,6 +100,27 @@ impl BlockStore {
         Ok((blocks, missing))
     }
 
+    /// Hapus satu blok dari blockstore lokal.
+    pub fn remove(&self, cid: &Cid) -> io::Result<bool> {
+        match fs::remove_file(self.path_of(cid)) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Garbage collection lokal: buang blok yang CID-nya tidak ada di daftar `keep`.
+    pub fn gc(&self, keep: &HashSet<String>) -> io::Result<usize> {
+        let all = self.list_all()?;
+        let mut removed = 0usize;
+        for (cid, _) in all {
+            if !keep.contains(&cid.to_string()) && self.remove(&cid)? {
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+
     /// Telusuri direktori blockstore dan kembalikan semua blok (cid, byte).
     /// Dipakai untuk sinkronisasi penuh ke Storj.
     pub fn list_all(&self) -> io::Result<Vec<(Cid, Vec<u8>)>> {

@@ -118,3 +118,25 @@ pub async fn fetch_block(
     let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
     Ok(bytes.to_vec())
 }
+
+/// Lepas pin sebuah CID di Kubo (best-effort, dipakai saat hapus permanen berita).
+pub async fn pin_rm(client: &reqwest::Client, api: &str, cid: &str) -> Result<(), String> {
+    let url = format!(
+        "{}/api/v0/pin/rm?arg={}&recursive=true",
+        api.trim_end_matches('/'),
+        cid
+    );
+    let resp = client
+        .post(&url)
+        .send()
+        .await
+        .map_err(|e| format!("IPFS pin/rm: {e}"))?;
+    if !resp.status().is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "IPFS pin/rm menolak {cid}: {}",
+            text.chars().take(160).collect::<String>()
+        ));
+    }
+    Ok(())
+}

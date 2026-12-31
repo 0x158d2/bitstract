@@ -998,3 +998,18 @@ pub fn stats(conn: &Connection) -> rusqlite::Result<Stats> {
         sections,
     })
 }
+
+/// Hapus permanen baris artikel beserta revisi dan catatan AI-nya.
+pub fn delete_article_rows(conn: &Connection, slug: &str) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM revisions WHERE slug = ?1", params![slug])?;
+    conn.execute("DELETE FROM ai_checks WHERE slug = ?1", params![slug])?;
+    conn.execute("DELETE FROM articles WHERE slug = ?1", params![slug])?;
+    Ok(())
+}
+
+/// Semua CID revisi yang masih tercatat di database (dipakai untuk menjaga blok saat GC).
+pub fn all_revision_cids(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT cid FROM revisions")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    rows.collect()
+}
