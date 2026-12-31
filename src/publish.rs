@@ -121,6 +121,16 @@ pub async fn publish_article(state: &AppState, slug: &str) -> Result<PublishOutc
     let car_dir = state.cfg.car_dir();
     fs::create_dir_all(&car_dir).map_err(|e| format!("buat direktori CAR: {e}"))?;
     fs::write(car_dir.join(&car_file), &car_bytes).map_err(|e| format!("tulis CAR: {e}"))?;
+    // Simpan hanya berkas CAR terbaru per berita; CAR lama isinya sudah ada di blok riwayat.
+    if let Ok(entries) = fs::read_dir(&car_dir) {
+        let prefix = format!("{slug}-");
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name != car_file && name.starts_with(&prefix) && name.ends_with(".car") {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
 
     let (index_cid, index_bytes, _indexed) = rebuild_index(state, Some((slug.to_string(), head)))?;
     let mut targets: Vec<TargetResult> = Vec::new();
