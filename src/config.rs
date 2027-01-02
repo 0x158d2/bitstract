@@ -21,6 +21,10 @@ pub struct Config {
     pub storj_public_base: Option<String>,
     pub ipfs_api: Option<String>,
     pub ipfs_gateway: String,
+    /// Autentikasi lewat Privy (email OTP). App ID & client ID dari dashboard Privy.
+    pub privy_app_id: Option<String>,
+    pub privy_client_id: Option<String>,
+    pub privy_app_secret: Option<String>,
 }
 
 fn env_nonempty(key: &str) -> Option<String> {
@@ -92,6 +96,9 @@ impl Config {
             ipfs_api,
             ipfs_gateway: env_nonempty("IPFS_GATEWAY")
                 .unwrap_or_else(|| "https://dweb.link".into()),
+            privy_app_id: env_nonempty("PRIVY_APP_ID"),
+            privy_client_id: env_nonempty("PRIVY_CLIENT_ID"),
+            privy_app_secret: env_nonempty("PRIVY_APP_SECRET"),
         })
     }
 

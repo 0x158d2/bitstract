@@ -40,6 +40,7 @@ pub fn migrate(conn: &Connection) -> anyhow::Result<()> {
         "trust_score",
         "trust_score INTEGER NOT NULL DEFAULT 0",
     )?;
+    ensure_column(conn, "users", "privy_did", "privy_did TEXT")?;
     conn.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_icp ON users(icp_principal);")?;
     // Akun ICP yang dibuat sebelum fitur username ada masih memakai handle otomatis
     // (icp-xxxxxxxx atau icp-xxxxxxxx-N) → tandai belum mengisi username agar diminta.
@@ -100,6 +101,7 @@ pub struct UserRow {
     pub email_verified: bool,
     pub google_sub: Option<String>,
     pub icp_principal: Option<String>,
+    pub privy_did: Option<String>,
     pub username_set: bool,
     pub trust_score: i64,
 }
@@ -123,7 +125,7 @@ impl UserRow {
 }
 
 const USER_COLS: &str =
-    "id, handle, name, email, role, status, bio, pass_hash, pubkey, enc_key, created_at, email_verified, google_sub, icp_principal, username_set, trust_score";
+    "id, handle, name, email, role, status, bio, pass_hash, pubkey, enc_key, created_at, email_verified, google_sub, icp_principal, username_set, trust_score, privy_did";
 
 fn map_user(row: &Row<'_>) -> rusqlite::Result<UserRow> {
     Ok(UserRow {
@@ -143,6 +145,7 @@ fn map_user(row: &Row<'_>) -> rusqlite::Result<UserRow> {
         icp_principal: row.get::<_, Option<String>>(13).unwrap_or(None),
         username_set: row.get::<_, i64>(14).unwrap_or(1) != 0,
         trust_score: row.get::<_, i64>(15).unwrap_or(0),
+        privy_did: row.get::<_, Option<String>>(16).unwrap_or(None),
     })
 }
 
@@ -178,6 +181,22 @@ pub fn find_user_by_email(conn: &Connection, email: &str) -> rusqlite::Result<Op
 pub fn find_user_by_google_sub(conn: &Connection, sub: &str) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLS} FROM users WHERE google_sub = ?1");
     conn.query_row(&sql, params![sub], map_user).optional()
+}
+
+pub fn find_user_by_privy_did(
+    conn: &Connection,
+    did: &str,
+) -> rusqlite::Result<Option<UserRow>> {
+    let sql = format!("SELECT {USER_COLS} FROM users WHERE privy_did = ?1");
+    conn.query_row(&sql, params![did.trim()], map_user).optional()
+}
+
+pub fn link_privy_did(conn: &Connection, user_id: i64, did: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE users SET privy_did = ?2 WHERE id = ?1",
+        params![user_id, did],
+    )?;
+    Ok(())
 }
 
 pub fn find_user_by_icp_principal(
@@ -435,7 +454,7 @@ pub fn create_session(
 
 pub fn session_user(conn: &Connection, token: &str, now: i64) -> rusqlite::Result<Option<UserRow>> {
     let sql = format!(
-        "SELECT u.id, u.handle, u.name, u.email, u.role, u.status, u.bio, u.pass_hash, u.pubkey, u.enc_key, u.created_at, u.email_verified, u.google_sub, u.icp_principal, u.username_set, u.trust_score
+        "SELECT u.id, u.handle, u.name, u.email, u.role, u.status, u.bio, u.pass_hash, u.pubkey, u.enc_key, u.created_at, u.email_verified, u.google_sub, u.icp_principal, u.username_set, u.trust_score, u.privy_did
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token = ?1 AND s.expires_at > ?2"
     );

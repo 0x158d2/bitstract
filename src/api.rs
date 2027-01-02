@@ -46,6 +46,8 @@ pub fn router(state: SharedState) -> Router {
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
         .route("/api/auth/icp", post(icp_login))
+        .route("/api/auth/privy/init", post(privy_init))
+        .route("/api/auth/privy/verify", post(privy_verify))
         .route("/api/auth/username", post(set_username))
         .route("/api/tokens", get(list_tokens).post(create_token))
         .route("/api/tokens/{id}", delete(delete_token))
@@ -344,6 +346,10 @@ async fn get_config(State(st): State<SharedState>) -> Json<Value> {
             "storj": has_storj,
             "ipfs": true,
             "ai": has_ai,
+        },
+        "auth": {
+            "provider": "privy",
+            "privy_enabled": st.cfg.privy_app_id.is_some(),
         }
     }))
 }
@@ -403,6 +409,219 @@ struct IcpLoginReq {
 
 /// Login lewat Internet Identity: principal dari SDK ICP dijadikan identitas akun.
 /// Akun dibuat otomatis saat pertama kali masuk.
+#[derive(Deserialize)]
+struct PrivyEmailReq {
+    email: String,
+}
+
+#[derive(Deserialize)]
+struct PrivyVerifyReq {
+    email: String,
+    code: String,
+}
+
+/// Origin yang dikirim ke Privy harus cocok dengan origin situs (untuk allowed origins di dashboard).
+fn privy_origin(headers: &HeaderMap) -> String {
+    let host = headers
+        .get("x-forwarded-host")
+        .or_else(|| headers.get(header::HOST))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("localhost:8787")
+        .trim()
+        .to_string();
+    let proto = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("https");
+    format!("{proto}://{host}")
+}
+
+fn privy_auth(req: reqwest::RequestBuilder, st: &AppState, origin: &str) -> reqwest::RequestBuilder {
+    let app_id = st.cfg.privy_app_id.clone().unwrap_or_default();
+    let mut r = req
+        .header("privy-app-id", app_id.clone())
+        .header("origin", origin)
+        .header("content-type", "application/json");
+    if let Some(client_id) = &st.cfg.privy_client_id {
+        r = r.header("privy-client-id", client_id);
+    }
+    if let Some(secret) = &st.cfg.privy_app_secret {
+        r = r.basic_auth(app_id, Some(secret));
+    }
+    r
+}
+
+fn privy_error_message(v: &Value) -> String {
+    v.get("error")
+        .and_then(|e| e.get("message").or(Some(e)))
+        .and_then(|m| m.as_str().map(|s| s.to_string()).or_else(|| m.get("message").and_then(|x| x.as_str()).map(|s| s.to_string())))
+        .or_else(|| v.get("message").and_then(|m| m.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| v.to_string().chars().take(200).collect())
+}
+
+/// Langkah 1 login Privy: kirim kode OTP ke email lewat API Privy.
+async fn privy_init(
+    State(st): State<SharedState>,
+    headers: HeaderMap,
+    Json(req): Json<PrivyEmailReq>,
+) -> ApiResult<Json<Value>> {
+    if st.cfg.privy_app_id.is_none() {
+        return Err(AppError::bad(
+            "Login Privy belum diatur di server: isi PRIVY_APP_ID (dan PRIVY_CLIENT_ID bila ada)",
+        ));
+    }
+    let email = req.email.trim().to_lowercase();
+    if !(5..=120).contains(&email.len()) || !email.contains('@') || email.contains(' ') {
+        return Err(AppError::bad("format email tidak valid"));
+    }
+    let origin = privy_origin(&headers);
+    let url = "https://auth.privy.io/api/v1/passwordless/init";
+    let resp = privy_auth(
+        st.http.post(url).json(&json!({ "email": email })),
+        &st,
+        &origin,
+    )
+    .send()
+    .await
+    .map_err(|e| AppError::internal(format!("tidak bisa menghubungi Privy: {e}")))?;
+
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or(json!({}));
+    if !status.is_success() {
+        return Err(AppError::bad(format!(
+            "Privy menolak permintaan kirim kode: {}",
+            privy_error_message(&body)
+        )));
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Langkah 2 login Privy: verifikasi kode OTP, lalu buat sesi BitStract.
+async fn privy_verify(
+    State(st): State<SharedState>,
+    headers: HeaderMap,
+    Json(req): Json<PrivyVerifyReq>,
+) -> ApiResult<Response> {
+    if st.cfg.privy_app_id.is_none() {
+        return Err(AppError::bad(
+            "Login Privy belum diatur di server: isi PRIVY_APP_ID (dan PRIVY_CLIENT_ID bila ada)",
+        ));
+    }
+    let email = req.email.trim().to_lowercase();
+    let code = req.code.trim().to_string();
+    if code.is_empty() {
+        return Err(AppError::bad("kode verifikasi wajib diisi"));
+    }
+    let origin = privy_origin(&headers);
+    let url = "https://auth.privy.io/api/v1/passwordless/authenticate";
+    let resp = privy_auth(
+        st.http.post(url).json(&json!({
+            "email": email,
+            "code": code,
+            "mode": "login-or-sign-up"
+        })),
+        &st,
+        &origin,
+    )
+    .send()
+    .await
+    .map_err(|e| AppError::internal(format!("tidak bisa menghubungi Privy: {e}")))?;
+
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or(json!({}));
+    if !status.is_success() {
+        return Err(AppError::bad(format!(
+            "Privy menolak kode: {}",
+            privy_error_message(&body)
+        )));
+    }
+    let did = body
+        .get("user")
+        .and_then(|u| u.get("id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if !did.starts_with("did:privy:") {
+        return Err(AppError::internal(
+            "respons Privy tidak memuat user id (did:privy:...)",
+        ));
+    }
+
+    let now = now_secs();
+    let token = auth::new_session_token();
+    let max_age = st.cfg.session_days * 86_400;
+
+    let user_id = {
+        let conn = st.conn();
+        let existing = db::find_user_by_privy_did(&conn, &did)?;
+        let id = match existing {
+            Some(u) => {
+                if !u.is_active() {
+                    return Err(AppError::forbidden("akun ditangguhkan, hubungi admin"));
+                }
+                u.id
+            }
+            None => {
+                // Akun lama yang emailnya sama (mis. dari ICP/Google) ditautkan ke DID Privy ini.
+                let by_email = db::find_user_by_email(&conn, &email)?;
+                if let Some(u) = by_email {
+                    if !u.is_active() {
+                        return Err(AppError::forbidden("akun ditangguhkan, hubungi admin"));
+                    }
+                    db::link_privy_did(&conn, u.id, &did)?;
+                    u.id
+                } else {
+                    let hash = cbor::sha256_hex(did.as_bytes());
+                    let short: String = hash.chars().take(8).collect();
+                    let mut handle = format!("privy-{short}");
+                    let mut i = 2;
+                    while db::find_user_by_handle(&conn, &handle)?.is_some() {
+                        handle = format!("privy-{short}-{i}");
+                        i += 1;
+                    }
+                    let name = format!("Anggota {short}");
+                    let mail = if email.is_empty() {
+                        format!("{short}@privy.local")
+                    } else {
+                        email.clone()
+                    };
+                    // Akun Privy pertama yang masuk otomatis jadi admin (sama seperti
+                    // aturan principal ICP pertama dulu), supaya pemilik situs tetap
+                    // bisa mengelola akun setelah pindah dari Internet Identity.
+                    let privy_count: i64 = conn.query_row(
+                        "SELECT COUNT(*) FROM users WHERE privy_did IS NOT NULL",
+                        [],
+                        |r| r.get(0),
+                    )?;
+                    let user_count = db::count_users(&conn)?;
+                    let role = if privy_count == 0 || user_count == 0 { "admin" } else { "user" };
+                    let (secret, public) = crypto::new_keypair();
+                    let sealed =
+                        crypto::seal(&st.cfg.master_key, &secret).map_err(AppError::internal)?;
+                    let id = db::create_user(
+                        &conn, &handle, &name, &mail, role, "!privy", &public, &sealed, now, true,
+                    )?;
+                    db::link_privy_did(&conn, id, &did)?;
+                    id
+                }
+            }
+        };
+        db::create_session(&conn, &token, id, now, now + max_age)?;
+        id
+    };
+
+    let user = {
+        let conn = st.conn();
+        db::find_user_by_id(&conn, user_id)?
+            .ok_or_else(|| AppError::internal("pengguna gagal dibuat"))?
+    };
+
+    Ok(ok_json(
+        json!({ "user": user_json(&user) }),
+        Some(auth::session_cookie(&token, max_age, false)),
+    ))
+}
+
 async fn icp_login(
     State(st): State<SharedState>,
     Json(req): Json<IcpLoginReq>,

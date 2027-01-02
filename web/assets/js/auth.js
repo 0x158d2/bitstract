@@ -1,72 +1,102 @@
-// auth.js - login dengan Internet Identity (SDK ICP @dfinity/auth-client, dibundel lokal di /assets/vendor).
+// auth.js - login/daftar dengan email + kode OTP lewat Privy (server yang bicara ke API Privy).
 
 import { $, api, initSite, toast } from './common.js';
-import { AuthClient } from '/assets/vendor/icp-auth-client.js';
 
 const site = await initSite({ active: 'masuk' });
 const nextUrl = new URLSearchParams(location.search).get('next') || '/dashboard';
 if (site.me) location.replace(nextUrl);
 
-const btn = $('#ii-login');
-const statusEl = $('#ii-status');
+const emailForm = $('#privy-email-form');
+const codeForm = $('#privy-code-form');
+const emailInput = $('#auth-email');
+const codeInput = $('#auth-code');
+const sendBtn = $('#send-code-btn');
+const verifyBtn = $('#verify-code-btn');
+const changeBtn = $('#change-email-btn');
+const statusEl = $('#auth-status');
 const errorBox = $('#auth-error');
 
+let currentEmail = '';
+
 function showError(message) {
-  errorBox.hidden = false;
-  errorBox.textContent = message;
+  errorBox.hidden = !message;
+  errorBox.textContent = message || '';
 }
 
-async function masukDenganPrincipal(principal) {
-  const res = await api('/api/auth/icp', { method: 'POST', body: { principal } });
-  toast('Berhasil masuk');
-  // Pengguna baru wajib mengisi username sebelum bisa memakai fitur tulis/terbit/token.
-  if (res && res.user && res.user.needs_username) {
-    location.href = `/atur-username?next=${encodeURIComponent(nextUrl)}`;
-  } else {
-    location.href = nextUrl;
-  }
+function setStatus(text) {
+  statusEl.textContent = text;
 }
 
-try {
-  const authClient = await AuthClient.create();
-  const principal = () => authClient.getIdentity().getPrincipal().toText();
+const privyOn = Boolean(site.config && site.config.auth && site.config.auth.privy_enabled);
 
-  if (await authClient.isAuthenticated()) {
-    statusEl.textContent = 'Sesi Internet Identity ditemukan — memproses…';
-    await masukDenganPrincipal(principal());
-  } else {
-    btn.disabled = false;
-    statusEl.textContent = 'Tanpa email, sandi, atau daftar. Klik tombol lalu pilih akun Internet Identity kamu.';
+if (!privyOn) {
+  showError('Login Privy belum diatur di server. Admin perlu mengisi PRIVY_APP_ID (dan PRIVY_CLIENT_ID bila ada) di environment.');
+  setStatus('Login belum bisa dipakai.');
+} else {
+  emailForm.hidden = false;
+  setStatus('Masukkan email untuk menerima kode masuk.');
 
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      statusEl.textContent = 'Membuka Internet Identity…';
-      try {
-        await authClient.login({
-          identityProvider: 'https://identity.ic0.app',
-          maxTimeToLive: BigInt(8 * 60 * 60 * 1_000_000_000),
-          onSuccess: async () => {
-            try {
-              await masukDenganPrincipal(principal());
-            } catch (err) {
-              showError(err.message);
-              btn.disabled = false;
-              statusEl.textContent = '';
-            }
-          },
-          onError: () => {
-            showError('Login Internet Identity gagal atau dibatalkan');
-            btn.disabled = false;
-            statusEl.textContent = '';
-          },
-        });
-      } catch (err) {
-        showError(err.message || String(err));
-        btn.disabled = false;
-        statusEl.textContent = '';
+  emailForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    showError('');
+    const email = emailInput.value.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      showError('Format email tidak valid');
+      return;
+    }
+    sendBtn.disabled = true;
+    setStatus('Mengirim kode ke email…');
+    try {
+      await api('/api/auth/privy/init', { method: 'POST', body: { email } });
+      currentEmail = email;
+      emailForm.hidden = true;
+      codeForm.hidden = false;
+      codeInput.value = '';
+      codeInput.focus();
+      setStatus(`Kode sudah dikirim ke ${email}. Cek inbox atau folder spam.`);
+    } catch (err) {
+      showError(err.message);
+      setStatus('');
+    } finally {
+      sendBtn.disabled = false;
+    }
+  });
+
+  codeForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    showError('');
+    const code = codeInput.value.trim();
+    if (!code) {
+      showError('Kode verifikasi wajib diisi');
+      return;
+    }
+    verifyBtn.disabled = true;
+    setStatus('Memeriksa kode…');
+    try {
+      const res = await api('/api/auth/privy/verify', {
+        method: 'POST',
+        body: { email: currentEmail, code },
+      });
+      toast('Berhasil masuk');
+      // Pengguna baru wajib mengisi username sebelum bisa menulis/terbit/token.
+      if (res && res.user && res.user.needs_username) {
+        location.href = `/atur-username?next=${encodeURIComponent(nextUrl)}`;
+      } else {
+        location.href = nextUrl;
       }
-    });
-  }
-} catch (err) {
-  showError(`SDK ICP gagal dimuat: ${err.message || err}`);
+    } catch (err) {
+      showError(err.message);
+      setStatus('Kode salah atau sudah kedaluwarsa. Coba lagi atau minta kode baru.');
+    } finally {
+      verifyBtn.disabled = false;
+    }
+  });
+
+  changeBtn.addEventListener('click', () => {
+    showError('');
+    codeForm.hidden = true;
+    emailForm.hidden = false;
+    setStatus('Masukkan email untuk menerima kode masuk.');
+    emailInput.focus();
+  });
 }

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified INTEGER NOT NULL DEFAULT 0,
   google_sub    TEXT,                                    -- lama (tidak dipakai lagi)
   icp_principal TEXT,                                    -- principal Internet Identity (login ICP)
+  privy_did     TEXT,                                    -- DID Privy (login email OTP lewat Privy)
   username_set  INTEGER NOT NULL DEFAULT 0,              -- 1 = user sudah mengisi username sendiri
   trust_score   INTEGER NOT NULL DEFAULT 0               -- skor kepercayaan (0 awal, -1 per inkonsistensi AI)
 );

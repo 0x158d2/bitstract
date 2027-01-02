@@ -102,21 +102,14 @@ let toastTimer = null;
  */
 export async function logout() {
   try {
-    const mod = await import('/assets/vendor/icp-auth-client.js');
-    const client = await mod.AuthClient.create();
-    await client.logout();
-  } catch {
-    // Kalau SDK gagal dimuat, tetap lanjut logout sisi server.
-  }
-  try {
     await api('/api/auth/logout', { method: 'POST' });
   } catch {
     // abaikan; tetap bersihkan sesi lokal
   }
   try {
-    // Sapu sisa data Internet Identity di localStorage juga (kalau ada versi lama).
+    // Sapu sisa data sesi lama di localStorage (Privy / Internet Identity versi lama).
     for (const key of Object.keys(localStorage)) {
-      if (/identity|ic-|ii_|delegation/i.test(key)) localStorage.removeItem(key);
+      if (/privy|identity|ic-|ii_|delegation/i.test(key)) localStorage.removeItem(key);
     }
   } catch {
     // localStorage bisa diblokir; abaikan
