@@ -271,6 +271,16 @@ function closeLayanan() {
   document.body.classList.remove('layanan-open');
 }
 
+// Daftar layanan di popup "Layanan". Tambah layanan baru cukup di sini.
+const LAYANAN_LIST = [
+  {
+    title: 'BitStract Token AI',
+    desc: 'Token API AI untuk aplikasi atau proyekmu. Beli langsung di bitstract.my.id.',
+    href: 'https://bitstract.my.id/',
+    cta: 'Beli token di bitstract.my.id ↗',
+  },
+];
+
 function ensureLayananModal() {
   if (document.getElementById('layanan')) return;
 
@@ -298,23 +308,30 @@ function ensureLayananModal() {
         '×',
       ),
       el('div', { class: 'kicker kicker--mark' }, 'Layanan'),
-      el('h2', { class: 'layanan-pop__title', id: 'layanan-title' }, 'Token API AI BitStract'),
+      el('h2', { class: 'layanan-pop__title', id: 'layanan-title' }, 'Layanan BitStract'),
       el(
-        'p',
-        { class: 'layanan-pop__text' },
-        'Butuh token API AI buat aplikasi atau proyekmu? Token API AI BitStract dijual lewat Bangunweb.',
+        'ul',
+        { class: 'layanan-list' },
+        ...LAYANAN_LIST.map((item) =>
+          el(
+            'li',
+            { class: 'layanan-item' },
+            el('h3', {}, item.title),
+            item.desc ? el('p', {}, item.desc) : null,
+            el(
+              'a',
+              {
+                class: 'btn btn--primary btn--sm',
+                href: item.href,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              },
+              item.cta,
+            ),
+          ),
+        ),
       ),
-      el(
-        'a',
-        {
-          class: 'btn btn--primary',
-          href: 'https://bitstract.my.id/',
-          target: '_blank',
-          rel: 'noopener noreferrer',
-        },
-        'Beli token API di bitstract.my.id ↗',
-      ),
-      el('p', { class: 'note', style: 'margin:.45rem 0 0' }, 'Halaman toko terbuka di tab baru.'),
+      el('p', { class: 'note', style: 'margin:.5rem 0 0' }, 'Layanan lain segera menyusul.'),
     ),
   );
   document.body.append(modal);

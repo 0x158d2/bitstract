@@ -2559,6 +2559,36 @@ letter-spacing: -0.01em;
 margin: 0.3rem 0 0.5rem;
 }
 
+.layanan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.layanan-item {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.85rem 0.9rem;
+}
+
+.layanan-item h3 {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 1.15rem;
+  margin: 0 0 0.2rem;
+}
+
+.layanan-item p {
+  margin: 0 0 0.6rem;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
 .layanan-pop__text {
 margin: 0 0 0.9rem;
 color: var(--ink-soft);

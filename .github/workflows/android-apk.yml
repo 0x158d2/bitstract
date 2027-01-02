@@ -40,6 +40,8 @@ jobs:
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
+          # Ganti ikon & splash bawaan Capacitor dengan logo BitStract
+          npx capacitor-assets generate --android
 
       - name: Build APK debug
         working-directory: mobile/android
