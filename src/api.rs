@@ -262,7 +262,7 @@ fn article_json(a: &ArticleRow) -> Value {
         "head_cid": a.head_cid,
         "rev": a.rev,
         "author": { "handle": a.author_handle, "name": a.author_name, "trust_score": a.author_trust },
-        "inconsistent": a.ai_consistent.map(|v| v == 0).unwrap_or(false),
+        "inconsistent": a.inconsistent_pair || a.ai_consistent == Some(0),
         "ai_checked": a.ai_consistent.is_some(),
         "created_at": a.created_at,
         "updated_at": a.updated_at,
@@ -706,7 +706,9 @@ async fn run_ai_check_core(
                     picked.dedup();
                     for idx in picked {
                         let (p_slug, p_cid, _p_title) = &rel_orig[idx];
-                        related_slugs.push(p_slug.clone());
+                        if !related_slugs.contains(p_slug) {
+                            related_slugs.push(p_slug.clone());
+                        }
                         let note = format!(
                             "Ditandai inkonsisten karena bertentangan dengan berita baru '{}': {}",
                             new_doc.title, verdict.reason
@@ -721,8 +723,17 @@ async fn run_ai_check_core(
                             &used_model,
                             now,
                         );
+                        // Simpan pasangan unik: pemeriksaan ulang pasangan yang sama
+                        // tidak menambah hitungan inkonsistensi penulis lagi.
+                        let _ = db::insert_inconsistency(
+                            &conn,
+                            slug,
+                            p_slug,
+                            &verdict.reason,
+                            now,
+                        );
                     }
-                    db::add_trust_delta(&conn, author_id, 1).unwrap_or(0)
+                    db::recount_user_inconsistency(&conn, author_id).unwrap_or(0)
                 }
             };
             json!({

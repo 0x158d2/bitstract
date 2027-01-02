@@ -115,3 +115,16 @@ CREATE TABLE IF NOT EXISTS ai_checks (
   created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ai_checks_author ON ai_checks(author_id, created_at);
+
+-- Pasangan berita yang ditemukan bertentangan oleh AI. Dipakai supaya temuan yang
+-- sama tidak dihitung dua kali saat berita diperiksa ulang, dan kedua sisi ditandai.
+CREATE TABLE IF NOT EXISTS inconsistencies (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug_a      TEXT NOT NULL,
+  slug_b      TEXT NOT NULL,
+  reason      TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  UNIQUE(slug_a, slug_b)
+);
+CREATE INDEX IF NOT EXISTS idx_inconsistencies_a ON inconsistencies(slug_a);
+CREATE INDEX IF NOT EXISTS idx_inconsistencies_b ON inconsistencies(slug_b);

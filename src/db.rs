@@ -51,6 +51,7 @@ pub fn migrate(conn: &Connection) -> anyhow::Result<()> {
         [],
     )?;
     normalize_sections(conn)?;
+    backfill_inconsistencies(conn)?;
     Ok(())
 }
 
@@ -472,9 +473,11 @@ pub struct ArticleRow {
     pub author_trust: i64,
     /// Hasil pemeriksaan AI terakhir untuk berita ini: 1 = konsisten, 0 = inkonsisten, None = belum diperiksa.
     pub ai_consistent: Option<i64>,
+    /// true bila berita ini terlibat pasangan inkonsistensi (ditandai dari salah satu sisi).
+    pub inconsistent_pair: bool,
 }
 
-const ARTICLE_SELECT: &str = "SELECT a.slug, a.author_id, a.status, a.head_cid, a.rev, a.title, a.dek, a.section, a.tags, a.created_at, a.updated_at, a.published_at, u.handle, u.name, u.trust_score, (SELECT c.consistent FROM ai_checks c WHERE c.slug = a.slug ORDER BY c.id DESC LIMIT 1) FROM articles a JOIN users u ON u.id = a.author_id";
+const ARTICLE_SELECT: &str = "SELECT a.slug, a.author_id, a.status, a.head_cid, a.rev, a.title, a.dek, a.section, a.tags, a.created_at, a.updated_at, a.published_at, u.handle, u.name, u.trust_score, (SELECT c.consistent FROM ai_checks c WHERE c.slug = a.slug ORDER BY c.id DESC LIMIT 1), EXISTS(SELECT 1 FROM inconsistencies i WHERE i.slug_a = a.slug OR i.slug_b = a.slug) FROM articles a JOIN users u ON u.id = a.author_id";
 
 fn map_article(row: &Row<'_>) -> rusqlite::Result<ArticleRow> {
     let tags_json: String = row.get(8)?;
@@ -495,6 +498,7 @@ fn map_article(row: &Row<'_>) -> rusqlite::Result<ArticleRow> {
         author_name: row.get(13)?,
         author_trust: row.get(14)?,
         ai_consistent: row.get(15)?,
+        inconsistent_pair: row.get::<_, i64>(16)? != 0,
     })
 }
 
@@ -1005,9 +1009,131 @@ pub fn stats(conn: &Connection) -> rusqlite::Result<Stats> {
 
 /// Hapus permanen baris artikel beserta revisi dan catatan AI-nya.
 pub fn delete_article_rows(conn: &Connection, slug: &str) -> rusqlite::Result<()> {
+    let author_id: Option<i64> = conn
+        .query_row(
+            "SELECT author_id FROM articles WHERE slug = ?1",
+            params![slug],
+            |r| r.get(0),
+        )
+        .optional()?;
     conn.execute("DELETE FROM revisions WHERE slug = ?1", params![slug])?;
     conn.execute("DELETE FROM ai_checks WHERE slug = ?1", params![slug])?;
+    conn.execute(
+        "DELETE FROM inconsistencies WHERE slug_a = ?1 OR slug_b = ?1",
+        params![slug],
+    )?;
     conn.execute("DELETE FROM articles WHERE slug = ?1", params![slug])?;
+    if let Some(aid) = author_id {
+        recount_user_inconsistency(conn, aid)?;
+    }
+    Ok(())
+}
+
+/// Catat pasangan berita yang bertentangan. True = pasangan baru (belum pernah tercatat).
+pub fn insert_inconsistency(
+    conn: &Connection,
+    slug_a: &str,
+    slug_b: &str,
+    reason: &str,
+    created_at: i64,
+) -> rusqlite::Result<bool> {
+    if slug_a == slug_b {
+        return Ok(false);
+    }
+    let (a, b) = if slug_a <= slug_b {
+        (slug_a, slug_b)
+    } else {
+        (slug_b, slug_a)
+    };
+    let changed = conn.execute(
+        "INSERT OR IGNORE INTO inconsistencies (slug_a, slug_b, reason, created_at)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![a, b, reason, created_at],
+    )?;
+    Ok(changed > 0)
+}
+
+/// Hitung ulang jumlah inkonsistensi penulis saat ini lalu simpan ke `users.trust_score`.
+/// Yang dihitung: jumlah pasangan unik + berita bertanda inkonsisten yang belum masuk pasangan.
+pub fn recount_user_inconsistency(conn: &Connection, author_id: i64) -> rusqlite::Result<i64> {
+    let pairs: i64 = conn.query_row(
+        "SELECT COUNT(DISTINCT i.id) FROM inconsistencies i
+         JOIN articles a ON (a.slug = i.slug_a OR a.slug = i.slug_b)
+         WHERE a.author_id = ?1",
+        params![author_id],
+        |r| r.get(0),
+    )?;
+    let standalone: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM articles a
+         WHERE a.author_id = ?1
+           AND (SELECT c.consistent FROM ai_checks c WHERE c.slug = a.slug ORDER BY c.id DESC LIMIT 1) = 0
+           AND NOT EXISTS (SELECT 1 FROM inconsistencies i WHERE i.slug_a = a.slug OR i.slug_b = a.slug)",
+        params![author_id],
+        |r| r.get(0),
+    )?;
+    let total = pairs + standalone;
+    conn.execute(
+        "UPDATE users SET trust_score = ?2 WHERE id = ?1",
+        params![author_id, total],
+    )?;
+    Ok(total)
+}
+
+/// Backfill pasangan inkonsistensi dari data lama:
+///  1) ai_checks dengan catatan "bertentangan dengan berita baru '<judul>'" → pasangkan.
+///  2) berita bertanda inkonsisten tapi belum berpasangan → pasangkan berurutan.
+///  3) hitung ulang total inkonsistensi semua penulis.
+pub fn backfill_inconsistencies(conn: &Connection) -> rusqlite::Result<()> {
+    let notes: Vec<(String, String, i64)> = {
+        let mut stmt = conn.prepare(
+            "SELECT slug, reason, author_id FROM ai_checks
+             WHERE consistent = 0 AND reason LIKE 'Ditandai inkonsisten karena bertentangan dengan berita baru %'",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    for (slug, reason, author_id) in notes {
+        let Some(start) = reason.find('\'') else { continue };
+        let rest = &reason[start + 1..];
+        let Some(end) = rest.find('\'') else { continue };
+        let title = &rest[..end];
+        let other: Option<String> = conn
+            .query_row(
+                "SELECT slug FROM articles WHERE author_id = ?1 AND title = ?2 ORDER BY updated_at DESC LIMIT 1",
+                params![author_id, title],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(other_slug) = other {
+            insert_inconsistency(conn, &slug, &other_slug, &reason, 0)?;
+        }
+    }
+
+    // Berita bertanda inkonsisten yang belum masuk pasangan mana pun.
+    let authors: Vec<i64> = {
+        let mut stmt = conn.prepare("SELECT id FROM users")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    for aid in authors {
+        let flagged: Vec<String> = {
+            let mut stmt = conn.prepare(
+                "SELECT a.slug FROM articles a
+                 WHERE a.author_id = ?1
+                   AND (SELECT c.consistent FROM ai_checks c WHERE c.slug = a.slug ORDER BY c.id DESC LIMIT 1) = 0
+                   AND NOT EXISTS (SELECT 1 FROM inconsistencies i WHERE i.slug_a = a.slug OR i.slug_b = a.slug)
+                 ORDER BY a.slug",
+            )?;
+            let rows = stmt.query_map(params![aid], |r| r.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for pair in flagged.chunks(2) {
+            if pair.len() == 2 {
+                insert_inconsistency(conn, &pair[0], &pair[1], "ditandai inkonsisten oleh AI", 0)?;
+            }
+        }
+        recount_user_inconsistency(conn, aid)?;
+    }
     Ok(())
 }
 
