@@ -1,11 +1,14 @@
 package id.bitstract.app;
 
 import android.app.Dialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -21,8 +24,15 @@ import com.getcapacitor.BridgeActivity;
  * dan mengirim pesan balik ke halaman utama. Tanpa dukungan multi-window,
  * WebView akan mengganti halaman utama dengan halaman Internet Identity dan login
  * tidak pernah selesai.
+ *
+ * Popup hanya dipakai untuk domain Internet Identity (*.ic0.app / *.internetcomputer.org).
+ * Tautan popup lain (misal target=_blank ke situs luar) dibuka di browser HP.
  */
 public class MainActivity extends BridgeActivity {
+
+    private static boolean isIdentityHost(String host) {
+        return host != null && (host.endsWith("ic0.app") || host.endsWith("internetcomputer.org"));
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -47,7 +57,26 @@ public class MainActivity extends BridgeActivity {
                 CookieManager.getInstance().setAcceptCookie(true);
                 CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true);
 
-                popup.setWebViewClient(new WebViewClient());
+                popup.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        if (isIdentityHost(uri.getHost())) return false;
+                        // Tautan luar dari popup: buka di browser HP, tutup popup.
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        } catch (Exception ignored) {
+                            // tidak ada browser
+                        }
+                        try {
+                            dialog.dismiss();
+                        } catch (Exception ignored) {
+                            // dialog sudah tertutup
+                        }
+                        return true;
+                    }
+                });
+
                 // Internet Identity memanggil window.close() setelah login selesai.
                 popup.setWebChromeClient(new WebChromeClient() {
                     @Override
