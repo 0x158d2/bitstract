@@ -42,6 +42,9 @@ jobs:
           npx cap sync android
           # Ganti ikon & splash bawaan Capacitor dengan logo BitStract
           npx capacitor-assets generate --android
+          # Dukung popup window.open (login Internet Identity) di WebView
+          mkdir -p android/app/src/main/java/id/bitstract/app
+          cp android-overrides/MainActivity.java android/app/src/main/java/id/bitstract/app/MainActivity.java
 
       - name: Build APK debug
         working-directory: mobile/android
